@@ -91,3 +91,13 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 - Process lesson: the first attempt to record fingerprints was lost (the bridge never returned its result). Recovery that worked: inspect state before repeating, write notes only if absent, write fingerprints only if the file does not exist yet.
 - Oddity: the quote helper builds quote characters from char codes. Reason: the file was written through a heredoc inside JSON inside a bridge command, where escape sequences get mangled. Revisit once files are edited with patches.
 - Negative test: --live with a missing config path exited 1 (expected non-zero) without contacting any daemon.
+
+## 2026-11-27 - Step 2 prep: choosing lint and type-check tooling
+
+- Rules: dev dependencies only (runtime stays zero-dependency); exact version pins; nothing published in the last 14 days (a fresh release can carry malicious code before anyone notices).
+- Verified: install.sh stages only host.js and daemon/src into the versioned runtime (plus a generated package.json), never node_modules, so dev tooling cannot reach an installed runtime.
+- Found: eslint 10.x requires Node ^20.19 || ^22.13 || >=24, while the project promises node >=20.0.0. This affects dev tooling only. CI must run lint on a current Node; the runtime promise is unchanged.
+- Found: eslint 10.16.0 and @types/chrome 0.3.9 were published on 2026-11-27, and eslint 10.15.0 and @types/chrome 0.3.8 are at or inside the 14-day window, so none of them qualify.
+- Did not work: judging the newest version by tailing npm view time output. The keys are not date-ordered (the tail for @eslint/js showed 9.39.x although 10.0.1 is latest). Replaced by /private/tmp/mt-pick-versions.mjs, which filters by date, stability and major.
+- Open: typescript 7.0.2 is newer than my knowledge. Check what it ships (dependencies, optionalDependencies, size) before relying on it; fall back to the newest 6.x if it looks wrong.
+- Decision: type against @types/node 20.x, the oldest supported Node, so the checker flags APIs missing on Node 20.
