@@ -151,7 +151,7 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
       if (req.method === 'DELETE' && pathname === '/api/session') {
         const result = executor.deleteSession(sessionId);
         if (result.ok) {
-          try { executor.audit?.append({ type: 'session_delete', sessionId }); } catch {}
+          try { executor.audit?.append({ type: 'session_delete', sessionId }); } catch (error) { executor.audit?.recordFailure?.(error); }
         }
         sendJson(res, result.ok ? 200 : 409, result, origin);
         return;
@@ -249,7 +249,7 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
               checkpointId: body.checkpointId || null,
               ok: Boolean(result.ok),
             });
-          } catch {}
+          } catch (error) { executor.audit?.recordFailure?.(error); }
         }
         sendJson(res, result.ok ? 200 : 400, result, origin);
         return;

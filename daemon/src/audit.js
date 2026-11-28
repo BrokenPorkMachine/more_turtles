@@ -12,6 +12,11 @@ export class AuditLog {
   constructor(logPath) {
     this.logPath = logPath;
     this.maxBytes = 10 * 1024 * 1024;
+    this.failures = 0;
+    this.lastError = null;
+    this.lastFailureAt = null;
+    // Replaceable so tests can capture the line instead of writing to stderr.
+    this.logger = (line) => console.error(line);
   }
 
   append(event) {
@@ -93,6 +98,25 @@ export class AuditLog {
       fs.closeSync(fd);
     }
     return entries;
+  }
+
+  /**
+   * Audit failures never stop a command from running (the daemon stays fail-open),
+   * but they must never be silent: they are counted, exposed through getHealth(),
+   * and the first one, then every 10th, 100th and 1000th, is written to stderr.
+   */
+  recordFailure(error) {
+    this.failures += 1;
+    this.lastFailureAt = new Date().toISOString();
+    const message = error && error.message ? String(error.message) : String(error);
+    this.lastError = message.slice(0, 300);
+    if (this.failures === 1 || this.failures === 10 || this.failures === 100 || this.failures % 1000 === 0) {
+      this.logger(`[turtles] audit log write failed (${this.failures} so far): ${this.lastError}`);
+    }
+  }
+
+  getHealth() {
+    return { failures: this.failures, lastError: this.lastError, lastFailureAt: this.lastFailureAt };
   }
 
   exportPath() {

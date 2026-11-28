@@ -181,7 +181,7 @@ export class TerminalExecutor extends EventEmitter {
       startedAt: run.startedAt,
       finishedAt: Date.now(),
     };
-    try { this.audit?.recordExecution(record); } catch {}
+    try { this.audit?.recordExecution(record); } catch (error) { this._auditFailed(error); }
     if (run.cwdEpoch === (session.cwdEpoch || 0)) {
       session.history.push({
         runId: run.runId, command: record.command, status: record.status,
@@ -192,6 +192,11 @@ export class TerminalExecutor extends EventEmitter {
     this.emit('exec:end', record);
     run.complete?.(record);
     return record;
+  }
+
+  /** Audit failures never block execution, but they are recorded, not silent. */
+  _auditFailed(error) {
+    this.audit?.recordFailure?.(error);
   }
 
   _auditDecision(result) {
@@ -217,7 +222,7 @@ export class TerminalExecutor extends EventEmitter {
         seq: result.seq ?? null,
         idempotencyKey: result.idempotencyKey || null,
       });
-    } catch {}
+    } catch (error) { this._auditFailed(error); }
   }
 
   listCheckpoints({ sessionId = 'default', limit = 20 } = {}) {
@@ -361,7 +366,7 @@ export class TerminalExecutor extends EventEmitter {
         type: 'kill', sessionId: session.id, runId: run.runId,
         turnId: run.turnId ?? null, seq: run.seq ?? null, idempotencyKey: run.idempotencyKey ?? null,
       });
-    } catch {}
+    } catch (error) { this._auditFailed(error); }
     this.emit('exec:kill', {
       sessionId: session.id,
       runId: run.runId,
@@ -575,7 +580,7 @@ export class TerminalExecutor extends EventEmitter {
         finishedAt: Date.now(),
       };
       if (session.activeRun === run) session.activeRun = null;
-      try { this.audit?.recordExecution(record); } catch {}
+      try { this.audit?.recordExecution(record); } catch (error) { this._auditFailed(error); }
       if (run.cwdEpoch === (session.cwdEpoch || 0)) {
         session.history.push({
           runId,
@@ -815,7 +820,7 @@ export class TerminalExecutor extends EventEmitter {
         };
 
         if (this.audit) {
-          try { this.audit.recordExecution(record); } catch {}
+          try { this.audit.recordExecution(record); } catch (error) { this._auditFailed(error); }
         }
 
         if (run.cwdEpoch === (session.cwdEpoch || 0)) {
