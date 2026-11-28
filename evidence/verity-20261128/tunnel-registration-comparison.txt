@@ -1,0 +1,63 @@
+# tunnel MCP registration comparison 2026-11-28T11:24:08Z
+# live config was NOT changed; candidate is staged only
+
+## wrapper before (live)
+#!/bin/sh
+exec /Users/failbr34k/.aster-bridge/bin/mcp -socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/admin.sock -teamfabric-socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/teamfabric.sock -teamfabric-token-file /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/mcp/teamfabric-token -teamfabric-mutations
+
+## wrapper candidate (staged)
+#!/bin/sh
+exec /Users/failbr34k/.aster-bridge/bin/mcp -socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/admin.sock -teamfabric-socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/teamfabric.sock -teamfabric-token-file /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/mcp/teamfabric-token -teamfabric-mutations --workspace-socket /Users/failbr34k/.aster-bridge/workspace-ipc/runner.sock
+
+## wrapper diff
+--- /Users/failbr34k/.aster-bridge/config-rollback/20261128T1125Z-tunnel-mcp-workspace/aster-bridge-tunnel-mcp.live.before	2026-11-28 02:47:36
++++ /Users/failbr34k/.aster-bridge/config-rollback/20261128T1125Z-tunnel-mcp-workspace/candidate-aster-bridge-tunnel-mcp	2026-11-28 07:23:45
+@@ -1,2 +1,2 @@
+ #!/bin/sh
+-exec /Users/failbr34k/.aster-bridge/bin/mcp -socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/admin.sock -teamfabric-socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/teamfabric.sock -teamfabric-token-file /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/mcp/teamfabric-token -teamfabric-mutations
++exec /Users/failbr34k/.aster-bridge/bin/mcp -socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/admin.sock -teamfabric-socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/teamfabric.sock -teamfabric-token-file /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/mcp/teamfabric-token -teamfabric-mutations --workspace-socket /Users/failbr34k/.aster-bridge/workspace-ipc/runner.sock
+
+## tunnel profile relevant lines (secret value redacted; api_key is a file reference)
+config_version: 1
+control_plane:
+  base_url: "https://api.openai.com"
+
+  tunnel_id: "tunnel_6afb9950691c8191accd266dd39299b3"
+  api_key: "<file reference redacted>"
+health:
+  # Keep a fixed port when you want a stable local admin URL.
+  # For concurrent or clean-room runs, switch listen_addr to "127.0.0.1:0" and
+  # set url_file so another process can discover the resolved /healthz, /readyz,
+  # /metrics, and /ui base URL.
+  listen_addr: "127.0.0.1:0"
+  # url_file: "/tmp/tunnel-client-health.url"
+admin_ui:
+  open_browser: false
+log:
+  level: info
+  format: json
+mcp:
+  commands:
+    - channel: main
+      command: "/Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp"
+
+## authoritative HTTP MCP workspace socket setting
+    13 => "--teamfabric-mutations"
+    14 => "--workspace-socket"
+    15 => "/Users/failbr34k/.aster-bridge/workspace-ipc/runner.sock"
+  ]
+  "RunAtLoad" => true
+
+## hashes
+54b239338a392634c1abc5966a9da47f255e47de5043fe0193db9cd5d6f05ba7  /Users/failbr34k/.aster-bridge/config-rollback/20261128T1125Z-tunnel-mcp-workspace/aster-bridge-tunnel-mcp.live.before
+6c8ae48d41735d0b3702a0161e5d695eada9d76bf7c2115308c0ad7a62822e79  /Users/failbr34k/.aster-bridge/config-rollback/20261128T1125Z-tunnel-mcp-workspace/candidate-aster-bridge-tunnel-mcp
+51777c0e3d3afc9f494dddec42d586dbec900ff03b5b25fa82fa47ce1221febe  /Users/failbr34k/.config/tunnel-client/aster-bridge.yaml
+
+## rollback staging directory
+total 32
+drwx------  6 failbr34k  staff   192 Nov 28 07:23 .
+drwx------  3 failbr34k  staff    96 Nov 28 07:23 ..
+-rwx------  1 failbr34k  staff   369 Nov 28 02:47 aster-bridge-tunnel-mcp.live.before
+-rw-------  1 failbr34k  staff   724 Nov 28 02:48 aster-bridge.yaml.live.before
+-rw-------  1 failbr34k  staff  1125 Nov 27 03:12 ca.zensoftware.aster-bridge.tunnel.plist.live.before
+-rwx------  1 failbr34k  staff   445 Nov 28 07:23 candidate-aster-bridge-tunnel-mcp

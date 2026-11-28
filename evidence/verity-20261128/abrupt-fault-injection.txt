@@ -1,0 +1,70 @@
+## Abrupt daemon-process faults and real subprocess side effects
+
+$ node --test daemon/test/execution-reconciliation.test.js
+✔ backend crash and reconnect replays the original identity without a second subprocess (330.12975ms)
+✔ an abrupt SIGKILL after a durable claim leaves no subprocess and requires authorization (313.946041ms)
+✔ an abrupt SIGKILL during a harmless subprocess is never automatically re-executed (5393.184ms)
+✔ twelve concurrent reconciliations after restart produce one completed identity and one side effect (463.88575ms)
+✔ a restarted daemon preserves ledger entries and authorization metadata byte-for-byte (299.282167ms)
+✔ a completed identity rediscovered after the real result TTL expires never re-executes (1581.540834ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8515.692916
+
+
+## Real HTTP ack loss and execution-boundary emergency stop
+
+$ node --test extension/test/background.test.js --test-name-pattern='lost acknowledgement|emergency stop at the EXEC_COMMAND boundary'
+✔ manifest declares nativeMessaging and scripting permissions (0.472625ms)
+✔ repeated native host connects resolve on pong instead of hanging (4.096375ms)
+✔ native startup persists credentials before resolving and never broadcasts the token (1.815125ms)
+✔ concurrent native startup callers share one connection and wait for ready (1.803708ms)
+✔ CHECK_STATUS surfaces native startup errors instead of masking them as a missing token (0.466792ms)
+✔ content scripts cannot invoke privileged native or rollback actions (0.344625ms)
+✔ resolved launch target aborts if the active tab changes (0.38925ms)
+✔ websocket reconnects in manual pairing mode after daemon restart (0.974917ms)
+✔ launching a task injects the content script if the tab has no listener (2.2535ms)
+✔ launching a task reports a clear error when no chat tab is open (0.44275ms)
+✔ GET_SESSION_ID derives one daemon session per chat tab (0.378459ms)
+✔ chat tab requests use the tab session instead of the shared default (0.645958ms)
+✔ extension pages inherit the active chat tab session (0.334542ms)
+✔ mode and turn counter are stored per chat session (0.467875ms)
+✔ each chat session gets its own filtered WebSocket (0.318875ms)
+✔ session-scoped setting updates only reach that chat tab (0.375208ms)
+✔ daemon HTTP requests time out instead of hanging a chat tab (0.960625ms)
+✔ a genuine long command recovers after HTTP abort without duplicate side effects (10661.855291ms)
+✔ autonomous approvals are remembered per session and base command (1.564458ms)
+✔ resetting one session clears only its remembered approvals (2.143333ms)
+✔ socket status broadcasts are scoped to their session (0.89975ms)
+✔ reported websocket status describes the requested session (0.799416ms)
+✔ switching the active chat tab publishes the new session (0.765625ms)
+✔ a lost acknowledgement is UNCERTAIN, never auto-retried, and requires explicit reconciliation (556.565958ms)
+✔ emergency stop at the EXEC_COMMAND boundary prevents any daemon submission or subprocess (2.291709ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11393.432084
+
+
+## Disposable conversation reload and extension restart
+
+$ node --test extension/test/recovery-integration.test.js
+✔ a disposable conversation survives browser reload and extension restart with one real subprocess (62.639542ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 191.315583
+

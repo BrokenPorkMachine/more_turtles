@@ -251,6 +251,7 @@ export class ExecutionLedger {
       record.status = result.status === 'uncertain' ? 'uncertain' : 'completed';
       record.resultStatus = typeof result.status === 'string' ? result.status.slice(0, 64) : null;
       record.runId = typeof result.runId === 'string' ? result.runId.slice(0, 128) : null;
+      delete record.reason;
       record.updatedAt = Date.now();
       auditEvent(state.ledger, record.status === 'uncertain' ? 'execution_uncertain' : 'execution_completed', {
         fingerprint: record.fingerprint,
@@ -265,6 +266,7 @@ export class ExecutionLedger {
       const record = state.ledger.records[String(executionId || '')];
       if (!record) return null;
       record.status = 'uncertain';
+      record.reason = String(reason).slice(0, 120);
       record.updatedAt = Date.now();
       auditEvent(state.ledger, 'execution_uncertain', {
         fingerprint: record.fingerprint,

@@ -1,0 +1,12 @@
+# targeted tunnel MCP deployment 2026-11-28T11:26:08Z
+## before processes
+  PID  PPID STARTED                      COMMAND
+ 4439     1 Sat 28 Nov 02:48:43 2026     /opt/homebrew/Cellar/tunnel-client/0.0.21/libexec/tunnel-client run --profile-file /Users/failbr34k/.config/tunnel-client/aster-bridge.yaml --log.level warn
+ 4449  4439 Sat 28 Nov 02:48:43 2026     /Users/failbr34k/.aster-bridge/bin/mcp -socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/admin.sock -teamfabric-socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/teamfabric.sock -teamfabric-token-file /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/mcp/teamfabric-token -teamfabric-mutations
+ 4450  4439 Sat 28 Nov 02:48:43 2026     codex app-server
+## before wrapper hash
+54b239338a392634c1abc5966a9da47f255e47de5043fe0193db9cd5d6f05ba7  /Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp
+## apply candidate
+6c8ae48d41735d0b3702a0161e5d695eada9d76bf7c2115308c0ad7a62822e79  /Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp
+mode=-rwx------ owner=failbr34k path=/Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp
+## restart only ca.zensoftware.aster-bridge.tunnel

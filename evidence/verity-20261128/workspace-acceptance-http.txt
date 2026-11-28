@@ -1,0 +1,28 @@
+transport=http
+workspace=pilot
+disposable_dir=verity-disposable-20261128-http-4d8e2b6
+time_utc=2026-11-28T11:30:07.710Z
+workspace_list={"workspaces":["pilot"]}
+mkdir_start={"id":"99ea9527afb38b2177c086ca7d25810f","workspace":"pilot","state":"admitted","created":1795865408.5634763,"updated":1795865408.5634763,"exit_code":null,"detail":null}
+mkdir_status={"id":"99ea9527afb38b2177c086ca7d25810f","workspace":"pilot","state":"exited","created":1795865408.5634763,"updated":1795865408.6690633,"exit_code":0,"detail":null}
+create_file_start={"id":"bdb4b63e03b6a1d2aef6b60ab572ac75","workspace":"pilot","state":"admitted","created":1795865408.8705506,"updated":1795865408.8705506,"exit_code":null,"detail":null}
+create_file_status={"id":"bdb4b63e03b6a1d2aef6b60ab572ac75","workspace":"pilot","state":"exited","created":1795865408.8705506,"updated":1795865409.055444,"exit_code":0,"detail":null}
+files={"workspace":"pilot","path":"verity-disposable-20261128-http-4d8e2b6","entries":[{"name":"proof.txt","type":"file","size":8}]}
+read_initial={"workspace":"pilot","path":"verity-disposable-20261128-http-4d8e2b6/proof.txt","sha256":"da68f54607d5f5644954096ce1597c006c5bb9f2497e07441bf064b81003ef8a","data_base64":"aW5pdGlhbAo=","bytes":8}
+patch={"workspace":"pilot","path":"verity-disposable-20261128-http-4d8e2b6/proof.txt","sha256":"1094f4a608520e6cd87446d714acc1d2a9fab625af2e03e561bfa50639443eae","bytes":8}
+read_patched={"workspace":"pilot","path":"verity-disposable-20261128-http-4d8e2b6/proof.txt","sha256":"1094f4a608520e6cd87446d714acc1d2a9fab625af2e03e561bfa50639443eae","data_base64":"cGF0Y2hlZAo=","bytes":8}
+harmless_start={"id":"47a17a2697afc80adc74478e43182fd9","workspace":"pilot","state":"admitted","created":1795865409.990786,"updated":1795865409.990786,"exit_code":null,"detail":null}
+harmless_status={"id":"47a17a2697afc80adc74478e43182fd9","workspace":"pilot","state":"exited","created":1795865409.990786,"updated":1795865410.178027,"exit_code":0,"detail":null}
+harmless_output={"job":"47a17a2697afc80adc74478e43182fd9","stream":"stdout","offset":0,"next_offset":19,"data_base64":"dmVyaXR5LWhhcm1sZXNzLW9rCg==","truncated":false,"state":"exited"}
+cancel_start={"id":"1e465cd9f0652e9dfb6f6afd9d6ed882","workspace":"pilot","state":"admitted","created":1795865410.5553327,"updated":1795865410.5553327,"exit_code":null,"detail":null}
+cancel_before_stop_status={"id":"1e465cd9f0652e9dfb6f6afd9d6ed882","workspace":"pilot","state":"running","created":1795865410.5553327,"updated":1795865410.6138287,"exit_code":null,"detail":null}
+cancel_stop={"id":"1e465cd9f0652e9dfb6f6afd9d6ed882","workspace":"pilot","state":"cancelling","created":1795865410.5553327,"updated":1795865410.9005158,"exit_code":null,"detail":null}
+cancel_after_stop_status={"id":"1e465cd9f0652e9dfb6f6afd9d6ed882","workspace":"pilot","state":"cancelled","created":1795865410.5553327,"updated":1795865410.9646394,"exit_code":-15,"detail":null}
+cancel_output={"job":"1e465cd9f0652e9dfb6f6afd9d6ed882","stream":"stdout","offset":0,"next_offset":0,"data_base64":"","truncated":false,"state":"cancelled"}
+deny_traversal_read=INVALID_ARGUMENTS_OR_CONFLICT
+deny_wrong_sha_patch=INVALID_ARGUMENTS_OR_CONFLICT
+list_devices={"actor_id":"pilot:founder","data":[{"device_id":"failbr34ks-Mac-mini.local","last_seen":"2026-11-28T11:30:07.837352Z","status":{"arch":"arm64","hostname":"failbr34ks-Mac-mini.local","mode":"owner-scoped; no network listener","os":"darwin","time_utc":"2026-11-28T11:30:07Z","version":"0.4.0-dev"}},{"device_id":"hawkeye-spark","last_seen":"2026-11-28T11:30:09.208757Z","status":{"arch":"arm64","hostname":"hawkeye-spark","mode":"owner-scoped; no network listener","os":"linux","time_utc":"2026-11-28T11:30:09Z","version":"0.4.0-dev"}},{"device_id":"pve","last_seen":"2026-11-28T11:29:59.623448Z","status":{"arch":"amd64","hostname":"pve","mode":"owner-scoped; no network listener","os":"linux","time_utc":"2026-11-28T11:30:00Z","version":"0.4.0-dev"}}],"operation":"list_devices"}
+live_device_status={"actor_id":"pilot:founder","data":{"device_id":"failbr34ks-Mac-mini.local","last_seen":"2026-11-28T11:30:07.837352Z","status":{"arch":"arm64","hostname":"failbr34ks-Mac-mini.local","mode":"owner-scoped; no network listener","os":"darwin","time_utc":"2026-11-28T11:30:07Z","version":"0.4.0-dev"}},"operation":"get_live_device_status"}
+system_info={"id":"08ffbec1282b590a9f78d5c42a8b756c","kind":"system.info","hostname":"failbr34ks-Mac-mini.local","os":"darwin","arch":"arm64","cpus":8,"uptime_seconds":0,"time_utc":"2026-11-28T11:30:12Z"}
+run_diagnostic={"id":"2b20c5c2da0d7de1b8456febed23732f","kind":"diagnostic.run","hostname":"failbr34ks-Mac-mini.local","os":"","arch":"","cpus":0,"uptime_seconds":0,"time_utc":"2026-11-28T11:30:14Z","command":"uname","output":"Darwin failbr34ks-Mac-mini.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:48:16 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8112 arm64\n"}
+ACCEPTANCE_SCRIPT_COMPLETE

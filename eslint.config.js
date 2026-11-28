@@ -9,7 +9,10 @@ export default [
     languageOptions: { ecmaVersion: 2023, sourceType: 'module' },
   },
   {
-    files: ['daemon/**/*.js', 'scripts/**/*.mjs', 'install/**/*.js', 'extension/native-host/**/*.js'],
+    files: [
+      'daemon/**/*.js', 'daemon/**/*.mjs', 'scripts/**/*.mjs',
+      'install/**/*.js', 'extension/native-host/**/*.js', 'evidence/**/*.mjs',
+    ],
     languageOptions: { globals: globals.node },
   },
   {
@@ -17,7 +20,7 @@ export default [
     languageOptions: { globals: { ...globals.browser, chrome: 'readonly' } },
   },
   {
-    files: ['**/test/**/*.js'],
+    files: ['**/test/**/*.js', '**/test/**/*.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ];

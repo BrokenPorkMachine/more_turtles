@@ -916,7 +916,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }),
           }, executionTransportTimeout(commandTimeout));
         } catch (error) {
-          if (executionId) await executionLedger.markUncertain(executionId, error?.code || 'transport_failure');
+          if (executionId) {
+            const code = typeof error?.code === 'string' && error.code ? error.code : null;
+            const reason = code || (error?.name === 'AbortError' ? 'transport_aborted' : 'transport_failure');
+            await executionLedger.markUncertain(executionId, reason);
+          }
           throw error;
         }
         if (!resultMatchesCommand(result, correlation, correlation.idempotencyKey, sessionId)) {
@@ -931,6 +935,63 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ? { status: 'uncertain' }
             : result);
         }
+        sendResponse({ ok: true, result, sessionId });
+        return;
+      }
+
+      case 'RECONCILE_EXEC': {
+        if (await executionLedger.isEmergencyStopped()) {
+          throw Object.assign(new Error('Emergency stop is active. No reconciliation was submitted.'), { code: 'emergency_stop' });
+        }
+        const settings = await getSettings();
+        const sessionId = await resolveSessionId(message, sender, settings);
+        const executionId = typeof message.executionId === 'string' && message.executionId
+          ? message.executionId.slice(0, 200)
+          : null;
+        const record = executionId ? await executionLedger.get(executionId) : null;
+        if (!record || record.status !== 'uncertain' || typeof message.command !== 'string') {
+          throw Object.assign(
+            new Error('Only an existing uncertain execution identity can be reconciled.'),
+            { code: 'reconciliation_required' },
+          );
+        }
+        const effectiveExecutionId = record.executionId || executionId;
+        const correlation = commandCorrelation(message, record.idempotencyKey || message.idempotencyKey);
+        const commandTimeout = Number(message.timeoutMs);
+        const effectiveTimeout = Number.isFinite(commandTimeout) && commandTimeout > 0
+          ? commandTimeout
+          : 60_000;
+        let result;
+        try {
+          result = await daemonFetch('/api/exec/reconcile', {
+            method: 'POST',
+            body: JSON.stringify({
+              command: message.command,
+              sessionId,
+              cwd: message.cwd || null,
+              timeoutMs: effectiveTimeout,
+              confirmed: Boolean(message.confirmed),
+              ...correlation,
+              executionId: effectiveExecutionId,
+              authorizeUncertain: true,
+            }),
+          }, executionTransportTimeout(effectiveTimeout));
+        } catch (error) {
+          const code = typeof error?.code === 'string' && error.code ? error.code : null;
+          const reason = code || (error?.name === 'AbortError' ? 'reconciliation_aborted' : 'reconciliation_failed');
+          await executionLedger.markUncertain(effectiveExecutionId, reason);
+          throw error;
+        }
+        if (!resultMatchesCommand(result, correlation, correlation.idempotencyKey, sessionId)) {
+          await executionLedger.markUncertain(effectiveExecutionId, 'result_mismatch');
+          throw Object.assign(
+            new Error('Daemon returned a reconciliation result that does not match this command correlation.'),
+            { code: 'result_mismatch' },
+          );
+        }
+        await executionLedger.complete(effectiveExecutionId, result.status === 'reconciliation_required'
+          ? { status: 'uncertain' }
+          : result);
         sendResponse({ ok: true, result, sessionId });
         return;
       }

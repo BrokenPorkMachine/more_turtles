@@ -123,6 +123,8 @@ export function loadOrCreateConfig(overrides = {}) {
       64 * 1024,
       1024 * 1024 * 1024,
     ),
+    idempotencyTtlMs: overrides.idempotencyTtlMs
+      ?? boundedInteger(persisted.idempotencyTtlMs, DEFAULT_IDEMPOTENCY_TTL_MS, 1_000, 24 * 60 * 60 * 1000),
     auditLogPath: overrides.auditLogPath
       ?? resolveStoredPath(persisted.auditLogPath, path.join(dir, 'audit.jsonl')),
     checkpointRoot: overrides.checkpointRoot
@@ -150,6 +152,7 @@ export function loadOrCreateConfig(overrides = {}) {
       resultStorePath: config.resultStorePath,
       executionLedgerPath: config.executionLedgerPath,
       maxResultStoreBytes: config.maxResultStoreBytes,
+      idempotencyTtlMs: config.idempotencyTtlMs,
       auditLogPath: config.auditLogPath,
       checkpointRoot: config.checkpointRoot,
     }, null, 2), { mode: 0o600 });

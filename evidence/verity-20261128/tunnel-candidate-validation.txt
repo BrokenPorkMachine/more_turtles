@@ -1,0 +1,8 @@
+PASS: candidate shell syntax and exec form
+PASS: binary hash matches verified V3 candidate
+PASS: auth, authorization, mutation, and workspace arguments present
+PASS: stdin/stdio semantics preserved; no bearer/control-plane credentials added
+PASS: profile and HTTP MCP plist both reference the approved wrapper/socket
+PASS: candidate is a minimal one-flag delta from live wrapper
+PASS: workspace socket and directory are owner-only
+VALIDATION_RESULT=PASS

@@ -8,7 +8,7 @@ cd "$ROOT"
 
 echo "# commit"
 git rev-parse HEAD
-git log --oneline 8dd5015..29a8b38
+git log --oneline 8dd5015..HEAD
 
 echo
 echo "# authenticated MCP manifest"
@@ -56,4 +56,4 @@ launchctl list | grep -E 'ca\.zensoftware\.(aster-bridge|aster\.mac-agent|ready-
 
 echo
 echo "# note"
-echo "P0 mutation freeze remains active until independent verification is accepted."
+echo "P0 mutation freeze remains active for Turtles runtime replacement until independent verification is accepted."

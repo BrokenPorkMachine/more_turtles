@@ -1,0 +1,31 @@
+# post-restart verification 2026-11-28T11:26:14Z
+## launchctl tunnel
+	state = running
+	program = /opt/homebrew/bin/tunnel-client
+	runs = 5
+	pid = 52307
+	last exit code = 0
+		state = active
+		state = active
+	job state = running
+## process tree
+tunnel_pid=52307
+  PID  PPID STARTED                      COMMAND
+52307     1 Sat 28 Nov 07:26:09 2026     /opt/homebrew/Cellar/tunnel-client/0.0.21/libexec/tunnel-client run --profile-file /Users/failbr34k/.config/tunnel-client/aster-bridge.yaml --log.level warn
+52312 52307 Sat 28 Nov 07:26:09 2026     /Users/failbr34k/.aster-bridge/bin/mcp -socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/admin.sock -teamfabric-socket /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/teamfabric.sock -teamfabric-token-file /Users/failbr34k/.aster-workspace/aster-bridge-runtime/m0027-internal/mcp/teamfabric-token -teamfabric-mutations --workspace-socket /Users/failbr34k/.aster-bridge/workspace-ipc/runner.sock
+52313 52307 Sat 28 Nov 07:26:09 2026     codex app-server
+## wrapper and binary hashes
+6c8ae48d41735d0b3702a0161e5d695eada9d76bf7c2115308c0ad7a62822e79  /Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp
+56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf  /Users/failbr34k/.aster-bridge/bin/mcp
+## listener/service status unaffected
+-	0	ca.zensoftware.aster-bridge-gateway-socket-guard
+-	0	ca.zensoftware.aster-bridge-log-rotate
+-	0	ca.zensoftware.aster-bridge.workspace-tunnel
+-	1	ca.zensoftware.ready-room-live-bridge
+-	78	ca.zensoftware.warhead.ready-room
+35633	0	ca.zensoftware.aster-bridge.mcp
+52263	127	ca.zensoftware.aster-bridge.connector
+52307	0	ca.zensoftware.aster-bridge.tunnel
+873	0	ca.zensoftware.ready-room-fabric
+885	0	ca.zensoftware.aster-bridge-gateway
+892	0	ca.zensoftware.aster.mac-agent

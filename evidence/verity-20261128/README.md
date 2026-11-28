@@ -2,16 +2,17 @@
 
 ## Submission status
 
-- **P0 mutation freeze remains in effect.** No browser command replay, unattended mutation, service restart, service unload/disable, binary reinstall, auth change, or tunnel shutdown was performed during verification.
-- Source and regression tests are committed at `29a8b38e610b8d878282c7cd24df0951fb9c9d27`.
+- **P0 mutation freeze remains in effect for Turtles runtime replacement.** No browser command replay, unattended mutation, service unload/disable, binary reinstall, auth change, or production destructive test was performed.
+- Source and regression tests are committed at `PENDING-FINAL-COMMIT`.
 - Baseline commit is `8dd501585305f0efe6d6adfe994829ca54d3a5b1`.
-- This package is submitted for independent verification; do not lift the freeze until the checklist below is independently reproduced and accepted.
+- One approved targeted change was made outside the repo: the tunnel MCP wrapper gained the existing owner-only workspace socket and only `ca.zensoftware.aster-bridge.tunnel` was restarted. The MCP binary was not rebuilt or reinstalled.
+- This package is submitted for independent verification; do not lift the Turtles runtime freeze until the checklist below is independently reproduced and accepted.
 
 ## Deliverables index
 
 | File | Purpose |
 | --- | --- |
-| `npm-check.txt` | Full `npm run check` output: lint, typecheck, 357 tests, smoke |
+| `npm-check.txt` | Full `npm run check` output: lint, typecheck, 364 tests, smoke |
 | `mandatory-regression-output.txt` | Extracted output for the ten mandatory regressions and smoke result |
 | `turtles-rca-audit.txt` | Reproduced audit analysis of the live replay loop |
 | `service-rca-evidence.txt` | Read-only probes for the three broken launchd services |
@@ -25,6 +26,16 @@
 | `device-freshness-probe.txt` | Read-only device registry/live-status probe |
 | `independent-verify.sh` | Read-only reproduction commands for this package |
 | `independent-verify-output.txt` | Captured output of the read-only reproduction script |
+| `runtime-version-verification.txt` | Installed Turtles runtime vs accepted source hashes; installed runtime is still stale |
+| `tunnel-candidate-validation.txt` | Static validation of the approved wrapper candidate |
+| `tunnel-deployment.txt` | Owner-approved wrapper replacement and targeted tunnel restart record |
+| `tunnel-post-restart-verification.txt` | Post-restart process tree, hashes, health and service status |
+| `tunnel-registration-comparison.txt` | Tunnel YAML/wrapper registration before and after the approved change |
+| `tunnel-stdio-manifest.txt` | Authenticated direct stdio manifest after the approved tunnel restart |
+| `workspace-tool-schemas.txt` | Workspace tool schemas used during acceptance |
+| `workspace-acceptance.mjs`, `workspace-acceptance-stdio.txt`, `workspace-acceptance-http.txt` | Disposable workspace acceptance over stdio and authenticated HTTP |
+| `probe-stdio-mcp.mjs`, `call-mcp.mjs` | Reproducible MCP manifest and tool-call helpers |
+| `abrupt-fault-injection.txt` | Isolated `SIGKILL`, real HTTP ack-loss, and disposable conversation outputs |
 
 ## RCA
 
@@ -50,7 +61,7 @@ Fix: durable `ExecutionLedger` identity bound to conversation key, message signa
 
 ### MCP manifest defect
 
-The authenticated local listener on `127.0.0.1:9696` publishes **23 tools**. Unauthenticated `POST /mcp` returns `401`; authenticated returns `200`. The Codex/tunnel connector view is pinned to an older stdio process and exposes **12 tools**, missing 11 workspace/diagnostic tools. This is a stale client/process view, not an auth failure. Authentication was not disabled or changed.
+The authenticated local listener on `127.0.0.1:9696` publishes **23 tools**. Unauthenticated `POST /mcp` returns `401`; authenticated returns `200`. The tunnel MCP child was pinned to an older wrapper without the workspace socket; after the owner-approved wrapper replacement and targeted tunnel restart it also returns **23 tools** over stdio. Some stored Codex/web/desktop connector artifacts still describe the older **12-tool** view and need an owner-side refresh/reconnect. Authentication was not disabled or changed, and no HTTP bearer/control-plane credential was added to the tunnel wrapper.
 
 ## Source changes and commit IDs
 
@@ -58,8 +69,9 @@ The authenticated local listener on `127.0.0.1:9696` publishes **23 tools**. Una
 | --- | --- |
 | `8dd501585305f0efe6d6adfe994829ca54d3a5b1` | Baseline: `Complete reliability hardening and session activity UI` |
 | `29a8b38e610b8d878282c7cd24df0951fb9c9d27` | Fix: `Harden command execution identity and reconciliation` |
+| `PENDING-FINAL-COMMIT` | Abrupt-failure reconciliation guards, real fault-injection regressions, and completed tunnel/workspace evidence |
 
-Fix diff: 12 files changed, 1373 insertions, 46 deletions.
+Cumulative source diff from baseline: `PENDING-DIFF-STAT`.
 
 Key changed files:
 
@@ -68,7 +80,12 @@ Key changed files:
 - `extension/background.js` — single claim arbiter, ledger handlers, uncertainty checks, correlation
 - `daemon/src/execution-ledger.js` — persisted claim/running/completed/uncertain state and explicit reconciliation
 - `daemon/src/idempotency.js`, `daemon/src/server.js`, `daemon/src/config.js` — execution identity, `/api/exec/reconcile`, audit events, ledger path
+- `daemon/src/execution-ledger.js` — stale `claimed`/`running` entries from another process become `uncertain` on startup
+- `daemon/src/server.js`, `daemon/src/config.js` — bounded result TTL, expired-completed reconciliation guard, configurable `idempotencyTtlMs`
+- `extension/background.js` — `RECONCILE_EXEC`, abort-coded uncertainty, explicit reconciliation only for uncertain identities
+- `extension/shared/execution-ledger.js` — stores and clears the uncertainty reason
 - `extension/test/content.test.js`, `extension/test/background.test.js`, `daemon/test/execution-reconciliation.test.js` — regressions
+- `daemon/test/helpers/isolated-daemon*.mjs`, `extension/test/helpers/*`, `extension/test/recovery-integration.test.js` — isolated daemon kills, real HTTP abort, routed disposable conversation fixture
 - `README.md` — operational documentation
 
 ## Test evidence
@@ -76,20 +93,20 @@ Key changed files:
 `npm run check` final result:
 
 ```text
-ℹ tests 357
+ℹ tests 364
 ℹ suites 0
-ℹ pass 355
+ℹ pass 362
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 2
 ℹ todo 0
-ℹ duration_ms 11417.796167
-Parallel smoke passed in 1156ms
+ℹ duration_ms 12069.869375
+Parallel smoke passed in 1151ms
 ```
 
 The 2 skips are PowerShell-only tests (`PowerShell is not installed`). Baseline before the fix was 347 tests, 345 pass, 0 fail, 2 skipped.
 
-### Mandatory regressions
+### Mandatory and abrupt-boundary regressions
 
 | # | Required case | Test | Result |
 | --- | --- | --- | --- |
@@ -103,19 +120,30 @@ The 2 skips are PowerShell-only tests (`PowerShell is not installed`). Baseline 
 | 8 | Backend failure after execution before ack | `a lost acknowledgement is UNCERTAIN, never auto-retried, and requires explicit reconciliation` | pass |
 | 9 | Emergency stop while pending | `emergency stop persists across restarts and blocks a pending command` | pass |
 | 10 | Identical text issued twice intentionally | `identical command text issued twice as distinct authorized commands executes twice` | pass |
+| 11 | Abrupt kill after durable claim | `an abrupt SIGKILL after a durable claim leaves no subprocess and requires authorization` | pass |
+| 12 | Abrupt kill during subprocess | `an abrupt SIGKILL during a harmless subprocess is never automatically re-executed` | pass |
+| 13 | Concurrent reconciliations on one ledger | `twelve concurrent reconciliations after restart produce one completed identity and one side effect` | pass |
+| 14 | Expired completed result | `a completed identity rediscovered after the real result TTL expires never re-executes` | pass |
+| 15 | Disposable fixture reload/restart | `a disposable conversation survives browser reload and extension restart with one real subprocess` | pass |
+| 16 | Emergency stop at execution boundary | `emergency stop at the EXEC_COMMAND boundary prevents any daemon submission or subprocess` | pass |
 
 ### Fault injection coverage
 
-- Extension crash/refresh/restart: cases 3 and 5 reuse persisted storage and stored-result map; assert zero resubmissions and one replayed result.
-- Backend crash: case 4 stops and restarts the server on the same config; the side-effect file is asserted to contain exactly one subprocess effect.
-- Lost acknowledgement: case 8 wraps `TerminalExecutor.execute`, proves the claim is durable before the subprocess starts, marks the identity uncertain, rejects automatic retry with `409 reconciliation_required`, rejects unauthorized reconciliation with `403`, and requires `authorizeUncertain: true`.
-- Concurrent submissions: case 6 runs 12 simultaneous claims and asserts exactly one `claimed`, 11 `duplicate`, and one shared `executionId`.
-- Result-injection loops: case 2 processes the conversation twice after injecting a plain assistant result and asserts no additional execution and watermark `0`.
-- Actual subprocess counts: backend tests write one byte per real execution via `printf x >> ...` and assert effect count remains `1` through reconnect and reconciliation. Browser tests assert actual `EXEC_COMMAND` dispatch counts, not just API responses.
+All fault cases below run against real daemon processes, real HTTP requests, real `chrome.storage`-shaped ledgers, and real subprocess side-effect files. No test directly assigns the status under test.
+
+- Abrupt backend termination: each isolated daemon listens on `port: 0`, writes logs and readiness markers to files, and is killed with `SIGKILL` from the parent process. Cases 4 and 11–14 restart against the same ledger and result store.
+- Durability boundaries: pre-spawn kill asserts a durable `running` claim with zero subprocess effects; before-complete kill asserts one real `printf` effect, durable retained result, then `uncertain` on restart; mid-subprocess kill asserts one partial effect and no automatic re-execution.
+- TTL real time: case 14 uses a real 1-second result TTL (production default remains five minutes), waits for actual expiry, and proves automatic and explicit reconcile both return `409` while a fresh execution identity is required to execute again.
+- Lost acknowledgement: case 8 uses a real `fetch` with an `AbortController` against a real daemon, then checks durable `uncertain` status, zero automatic resubmissions, unauthorized `403`, and explicit `RECONCILE_EXEC` replay with the original `runId`.
+- Concurrent reconciliation: case 13 sends 12 concurrent HTTP reconciliations and asserts 12 successful replays of one `runId`, one side effect, and one `exec` audit record.
+- Disposable conversation: case 15 serves a transcript over loopback HTTP, renders it through the production DOM extractor, routes background messages through the real handler, and asserts one subprocess across initial dispatch, browser reload with rotated DOM keys, and extension restart with shared storage.
+- Execution boundary: case 16 persists an emergency stop, then proves no daemon submission, no subprocess, and no claim mutation at `EXEC_COMMAND`.
 
 ## Service status before/after
 
-Healthy services preserved with unchanged PIDs: gateway `885`, MCP supervisor `35633` / listener child `35635`, tunnel `4439`, ready-room-fabric `873`, turtles daemon `856`, mac-agent `892`, spark-tunnel `874`. Listeners `127.0.0.1:9696` and `127.0.0.1:8848` remain up.
+Healthy services preserved: gateway `885`, MCP supervisor `35633` / listener child `35635`, ready-room-fabric `873`, turtles daemon `856`, mac-agent `892`, spark-tunnel `874`. Listeners `127.0.0.1:9696` and `127.0.0.1:8848` remain up.
+
+The only targeted service change was `launchctl kickstart -k gui/501/ca.zensoftware.aster-bridge.tunnel`, done after owner approval. Tunnel PID changed from `4439` to `52307`, with MCP child `52312` and `codex app-server` child `52313`; `/healthz` is `live` and `/readyz` is `ready`.
 
 Broken services remained in their pre-existing broken state; no repair was attempted because authoritative artifacts are missing: connector last exit `127`, Warhead `78: EX_CONFIG`, live bridge last exit `1`. The connector supervisor PID changes because launchd relaunches it; its failure code remains `127`.
 
@@ -124,33 +152,39 @@ Broken services remained in their pre-existing broken state; no repair was attem
 - Local live endpoint: unauthenticated `401`, authenticated `200`, **23 tools**.
 - Live names SHA-256: `b9b36ba271892bcc9b30ae110dafcde6109a1e1007961549abbfcccb18da0bff`
 - Live raw `tools/list` JSON SHA-256: `fdddd0f3287f2d3381d66667d83871416d89b5eb8fcc50c83e25839514571190`
-- Stale Codex/tunnel client artifact: **12 tools**, names SHA-256 `eb1c3b6b271892bcc9b30ae110dafcde6109a1e1007961549abbfcccb18da0bff`, as recorded in `manifest-comparison.txt`.
-- Missing from stale client: `read_file`, `run_diagnostic`, `system_info`, `workspace_files`, `workspace_list`, `workspace_output`, `workspace_patch`, `workspace_read`, `workspace_start`, `workspace_status`, `workspace_stop`.
+- Stale stored Codex/web/desktop client artifact: **12 tools**, names SHA-256 `eb1c3b6b271892bcc9b30ae110dafcde6109a1e1007961549abbfcccb18da0bff`, as recorded in `manifest-comparison.txt`.
+- Tunnel MCP after the approved wrapper change: **23 tools** over direct stdio with the same name hash `b9b36ba271892bcc9b30ae110dafcde6109a1e1007961549abbfcccb18da0bff`.
+- Missing from stale client artifacts: `read_file`, `run_diagnostic`, `system_info`, `workspace_files`, `workspace_list`, `workspace_output`, `workspace_patch`, `workspace_read`, `workspace_start`, `workspace_status`, `workspace_stop`.
 - Installed MCP binary SHA-256: `56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf`, matching candidate `mcp-workspace-candidate-v3`. Stale `release.json` records an old `mcp` hash and was not used for reinstall.
 - Device freshness: authenticated `list_devices` and `get_live_device_status` both return `200`; the tool description explicitly states “Cached freshness is not connectivity. Read-only.”
 
 ## Deployment and rollback
 
-- **Deployment performed:** source commit and tests only. No service, daemon config, auth material, binary, tunnel, or launchd plist was changed or restarted.
-- **Runtime rollout:** not performed; held for independent verification and owner approval.
-- **Rollback:** `git revert 29a8b38e610b8d878282c7cd24df0951fb9c9d27`, then rerun `npm run check`. No service rollback is required because no service state was changed. Do not roll back by reinstalling the MCP binary from stale `release.json`.
+- **Turtles deployment performed:** source and tests only. The installed Turtles runtime was not replaced; automatic execution remains disabled at the runtime boundary pending independent acceptance.
+- **Tunnel deployment performed:** with explicit owner approval, `/Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp` was replaced using `install -m 700` to add only `--workspace-socket /Users/failbr34k/.aster-bridge/workspace-ipc/runner.sock`. Only `ca.zensoftware.aster-bridge.tunnel` was restarted. No YAML/plist, auth material, or MCP binary changed.
+- **Tunnel rollback:** restore the pre-change wrapper from `/Users/failbr34k/.aster-bridge/config-rollback/20261128T1125Z-tunnel-mcp-workspace/`, verify SHA-256 `54b239338a392634c1abc5966a9da47f255e47de5043fe0193db9cd5d6f05ba7`, then restart only the tunnel label with owner approval.
+- **Source rollback:** revert `PENDING-FINAL-COMMIT` and `29a8b38e610b8d878282c7cd24df0951fb9c9d27` in that order, then rerun `npm run check`.
+- Do not roll back by reinstalling the MCP binary from stale `release.json`.
 
 ## Independent verification checklist
 
-1. `git rev-parse HEAD` → `29a8b38e610b8d878282c7cd24df0951fb9c9d27`
-2. `git log --oneline 8dd5015..29a8b38` → one fix commit
-3. `npm run check` → 357 tests, 0 fail, 2 skipped, smoke pass
-4. Compare `mandatory-regression-output.txt` with the ten required cases above
-5. `./evidence/verity-20261128/independent-verify.sh` → read-only manifest, binary, and service probes
-6. Confirm live `tools/list` count is 23 and unauthenticated access is `401`
-7. Confirm the stale client/Codex view remains 12 until its owner refreshes/reconnects it
-8. Confirm healthy PIDs and listener ports in `service-status-final.txt`
+1. `git rev-parse HEAD` → `PENDING-FINAL-COMMIT`
+2. `git log --oneline 8dd5015..HEAD` → the fix commit and the abrupt-failure/evidence commit
+3. `npm run check` → 364 tests, 0 fail, 2 skipped, smoke pass
+4. Compare `mandatory-regression-output.txt` with the 16 cases above
+5. Review `abrupt-fault-injection.txt` for real `SIGKILL`, HTTP abort, and disposable-fixture results
+6. `./evidence/verity-20261128/independent-verify.sh` → read-only manifest, binary, and service probes
+7. Confirm live and tunnel `tools/list` counts are 23 and unauthenticated local access is `401`
+8. Confirm stale stored client artifacts remain 12 until their owner refreshes/reconnects them
+9. Confirm healthy PIDs and listener ports in `tunnel-post-restart-verification.txt`
 
 ## Remaining risks / blockers
 
-- P0 mutation freeze is still active until independent verification is accepted.
+- P0 mutation freeze is still active for Turtles runtime replacement until independent verification is accepted. The installed runtime hashes do not match accepted source and lack `execution-ledger.js`.
+- The browser extension profile could not be independently verified because Chrome Preferences is TCC-protected.
+- `workspace-tunnel` reports `active count = 0` and `state = spawn scheduled`; loopback workspace socket connections succeeded 6/6 during acceptance, but no persistent SSH child was observed.
 - The three broken launchd services remain broken; repair requires authoritative connector/transport artifacts, the Warhead `3.4.0-rc.1` release tree and DB, and authorized credential provisioning.
 - The connector plist enables an optional service; unloading or disabling it requires explicit owner approval.
-- The stale 12-tool Codex/tunnel view needs an owner-side client refresh/reconnect; the live endpoint already has 23 tools.
-- Completed replay results retain a 5-minute TTL. The execution ledger preserves identity/status, but replay after TTL requires an explicitly reissued authorized command, not an automatic retry.
-- Exact-once execution across crash boundaries is not claimed. Uncertain outcomes are surfaced and require explicit reconciliation.
+- Stored 12-tool client artifacts need an owner-side refresh/reconnect; the live endpoint and restarted tunnel MCP already expose 23 tools.
+- Completed replay results retain a five-minute production TTL. The execution ledger preserves identity/status, but replay after TTL requires an explicitly reissued authorized command, not an automatic retry.
+- Exact-once execution across crash boundaries is not claimed. Uncertain outcomes are surfaced and require explicit reconciliation; a never-started command may be run once only after explicit authorization.

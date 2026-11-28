@@ -3,160 +3,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { commandCorrelation, resultMatchesCommand } from '../shared/protocol.js';
-import { ExecutionLedger } from '../shared/execution-ledger.js';
 import { approvalKeyFor } from '../shared/approval.js';
+import { ExecutionLedger } from '../shared/execution-ledger.js';
 import { createDaemonServer } from '../../daemon/src/server.js';
+import { effectCount, waitFor } from '../../daemon/test/helpers/isolated-daemon.mjs';
+import { createHarness } from './helpers/background-harness.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const BACKGROUND_SOURCE = fs.readFileSync(path.join(HERE, '..', 'background.js'), 'utf8');
-// The VM harness injects this module dependency directly.
-const BACKGROUND = BACKGROUND_SOURCE
-  .replace(/^import .* from '\.\/shared\/protocol\.js';\n/m, '')
-  .replace(/^import .* from '\.\/shared\/execution-ledger\.js';\n/m, '');
 const MANIFEST = JSON.parse(
   fs.readFileSync(path.join(HERE, '..', 'manifest.json'), 'utf8'),
 );
 
-function createHarness({
-  stored = {},
-  connectNative = null,
-  chatTabs = [],
-  tabSendMessage = null,
-  injected = [],
-  fetchImpl = null,
-  realTimers = false,
-} = {}) {
-  const store = /** @type {Record<string, unknown>} */ ({ ...stored });
-  const listeners = { onMessage: [] };
-  const tabEvents = { onActivated: [], onUpdated: [] };
-  const messages = [];
-  const fetchCalls = [];
-
-  const chrome = {
-    storage: {
-      local: {
-        get: async (keys) => Object.fromEntries(keys.map((k) => [k, store[k]])),
-        set: async (patch) => { Object.assign(store, patch); },
-      },
-    },
-    runtime: {
-      connectNative: connectNative || (() => { throw new Error('Native host not installed'); }),
-      sendMessage: (msg) => { messages.push(msg); return Promise.resolve(); },
-      onMessage: { addListener: (fn) => listeners.onMessage.push(fn) },
-      onInstalled: { addListener: () => {} },
-      onStartup: { addListener: () => {} },
-      lastError: undefined,
-    },
-    tabs: {
-      query: (query, cb) => {
-        const result = query?.active ? chatTabs.filter((tab) => tab.active !== false) : chatTabs;
-        if (typeof cb === 'function') { cb(result); return undefined; }
-        return Promise.resolve(result);
-      },
-      sendMessage: tabSendMessage || (() => Promise.resolve({ ok: true })),
-      onActivated: { addListener: (fn) => tabEvents.onActivated.push(fn) },
-      onUpdated: { addListener: (fn) => tabEvents.onUpdated.push(fn) },
-    },
-    scripting: {
-      executeScript: async (args) => { injected.push(args); },
-      insertCSS: async () => {},
-    },
-    sidePanel: { open: async () => {} },
-  };
-
-  const timers = [];
-  let timerId = 0;
-  const setTimeoutFake = (fn, ms) => {
-    timerId += 1;
-    timers.push({ id: timerId, fn, ms, cleared: false });
-    if (realTimers) return setTimeout(fn, ms);
-    // Short retry delays must elapse naturally so sendToChatTab's retry loop
-    // can complete inside the test; long reconnect timers stay manual (tick).
-    if (ms <= 500) setTimeout(fn, 0);
-    return timerId;
-  };
-  const clearTimeoutFake = (id) => {
-    const timer = timers.find((t) => t.id === id);
-    if (timer) timer.cleared = true;
-    if (realTimers) clearTimeout(id);
-  };
-
-  class FakeWebSocket {
-    static instances = [];
-    static OPEN = 1;
-    constructor(url) {
-      this.url = url;
-      this.readyState = 0;
-      /** @type {(() => void) | null} */
-      this.onopen = null;
-      FakeWebSocket.instances.push(this);
-    }
-    close() { this.readyState = 3; }
-    open() { this.readyState = FakeWebSocket.OPEN; this.onopen?.(); }
-  }
-  FakeWebSocket.OPEN = 1;
-
-  class TrackingAbortController extends AbortController {
-    static last = null;
-    constructor() {
-      super();
-      TrackingAbortController.last = this;
-    }
-  }
-
-  const defaultFetch = async (url, options = {}) => {
-    if (url.endsWith('/api/exec')) {
-      const body = JSON.parse(options.body);
-      const correlation = commandCorrelation(body, body.idempotencyKey);
-      return {
-        ok: true,
-        json: async () => ({
-          status: 'completed', exitCode: 0, stdout: 'ok', cwd: '/tmp',
-          sessionId: body.sessionId, ...correlation,
-        }),
-      };
-    }
-    return { ok: true, json: async () => ({ cwd: '/tmp', busy: false }) };
-  };
-  const sandbox = {
-    chrome,
-    WebSocket: FakeWebSocket,
-    AbortController: TrackingAbortController,
-    commandCorrelation,
-    resultMatchesCommand,
-    ExecutionLedger,
-    fetch: async (url, options = {}) => {
-      fetchCalls.push({ url, options });
-      return fetchImpl ? fetchImpl(url, options) : defaultFetch(url, options);
-    },
-    setTimeout: setTimeoutFake,
-    clearTimeout: clearTimeoutFake,
-    console,
-  };
-  vm.runInNewContext(BACKGROUND, sandbox, { filename: 'background.js' });
-
-  async function send(message, sender = {}) {
-    return new Promise((resolve) => {
-      for (const listener of listeners.onMessage) {
-        listener(message, sender, resolve);
-      }
-    });
-  }
-
-  async function tick(ms) {
-    const due = timers.filter((t) => !t.cleared && t.ms <= ms);
-    for (const t of due) t.cleared = true;
-    await Promise.all(due.map((t) => t.fn()));
-  }
-
-  return {
-    store, messages, chrome, send, tick, timers, injected, FakeWebSocket, fetchCalls,
-    TrackingAbortController, tabEvents,
-  };
-}
 
 function fakePort() {
   const messageListeners = [];
@@ -569,4 +427,195 @@ test('switching the active chat tab publishes the new session', async () => {
 
   const changes = h.messages.filter((m) => m.type === 'ACTIVE_SESSION_CHANGED');
   assert.equal(changes.at(-1)?.sessionId, 'tab-82');
+});
+
+function storageAdapter(values) {
+  return {
+    get: async (keys) => Object.fromEntries(keys.map((key) => [key, values[key]])),
+    set: async (patch) => { Object.assign(values, patch); },
+  };
+}
+
+function realDaemonConfig(dir) {
+  return {
+    host: '127.0.0.1',
+    port: 0,
+    token: 'ack-loss-token',
+    workspaceRoot: dir,
+    defaultTimeoutMs: 10_000,
+    checkpointsEnabled: false,
+    resultStorePath: path.join(dir, 'results.json'),
+    executionLedgerPath: path.join(dir, 'execution-ledger.json'),
+    auditLogPath: path.join(dir, 'audit.jsonl'),
+  };
+}
+
+function retainedResult(config) {
+  const snapshot = JSON.parse(fs.readFileSync(config.resultStorePath, 'utf8'));
+  assert.equal(snapshot.entries.length, 1);
+  return snapshot.entries[0].result;
+}
+
+test('a lost acknowledgement is UNCERTAIN, never auto-retried, and requires explicit reconciliation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'turtles-real-ack-loss-'));
+  const effectPath = path.join(dir, 'side-effects.txt');
+  const config = realDaemonConfig(dir);
+  const daemon = createDaemonServer(config);
+  const addr = await daemon.listen();
+  const sender = { tab: { id: 91 } };
+  const command = `printf x >> '${effectPath}'; sleep 0.4`;
+  const request = {
+    type: 'EXEC_COMMAND',
+    command,
+    sessionId: 'tab-91',
+    turnId: 'ack-loss-turn',
+    seq: 1,
+    idempotencyKey: 'ack-loss-step',
+    executionId: 'exec-ack-loss',
+    timeoutMs: 5_000,
+  };
+
+  const storeRef = {};
+  const sharedLedger = new ExecutionLedger(storageAdapter(storeRef));
+  await sharedLedger.claim({
+    fingerprint: 'exec-ack-loss',
+    idempotencyKey: 'ack-loss-step',
+    workHash: 'ack-loss-work',
+    turnId: 'ack-loss-turn',
+    seq: 1,
+    sessionId: 'tab-91',
+    conversationKey: 'https://chatgpt.com/c/ack-loss',
+    messageOrdinal: 0,
+  });
+
+  const h = createHarness({
+    storeRef,
+    stored: {
+      token: config.token,
+      daemonUrl: `http://127.0.0.1:${addr.port}`,
+      nativeHostAvailable: false,
+    },
+    realTimers: true,
+    fetchImpl: async (url, options = {}) => {
+      if (url.endsWith('/api/exec')) {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), 100);
+        return fetch(url, { ...options, signal: controller.signal });
+      }
+      return fetch(url, options);
+    },
+  });
+
+  try {
+    const aborted = await h.send(request, sender);
+    assert.equal(aborted.ok, false, aborted.error);
+
+    await waitFor(() => effectCount(effectPath) === 1 && fs.existsSync(config.resultStorePath), 10_000, 'daemon result after lost ack');
+    const retained = retainedResult(config);
+    assert.equal(retained.status, 'completed');
+
+    const uncertainRecord = await sharedLedger.get('exec-ack-loss');
+    assert.equal(uncertainRecord?.status, 'uncertain');
+    assert.match(uncertainRecord.reason || '', /transport_aborted|transport_failure|ABORT_ERR/);
+
+    const execFetchesBeforeRetry = h.fetchCalls.filter((call) => call.url.endsWith('/api/exec')).length;
+    const retry = await h.send(request, sender);
+    assert.equal(retry.ok, false);
+    assert.equal(retry.code, 'reconciliation_required');
+    assert.equal(h.fetchCalls.filter((call) => call.url.endsWith('/api/exec')).length, execFetchesBeforeRetry);
+    assert.equal(effectCount(effectPath), 1);
+
+    const unauthorizedDirect = await fetch(`http://127.0.0.1:${addr.port}/api/exec/reconcile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}` },
+      body: JSON.stringify({ ...request, authorizeUncertain: false }),
+    });
+    assert.equal(unauthorizedDirect.status, 403);
+
+    const reconciled = await h.send({
+      type: 'RECONCILE_EXEC',
+      command,
+      turnId: request.turnId,
+      seq: request.seq,
+      idempotencyKey: request.idempotencyKey,
+      executionId: request.executionId,
+      timeoutMs: 5_000,
+    }, sender);
+    assert.equal(reconciled.ok, true, reconciled.error);
+    assert.equal(reconciled.result.status, 'completed');
+    assert.equal(reconciled.result.idempotencyReplay, true);
+    assert.equal(reconciled.result.runId, retained.runId);
+    assert.equal(reconciled.result.executionId, 'exec-ack-loss');
+    assert.equal(effectCount(effectPath), 1, 'explicit reconciliation must replay the stored result');
+    assert.equal((await sharedLedger.get('exec-ack-loss'))?.status, 'completed');
+  } finally {
+    await daemon.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('emergency stop at the EXEC_COMMAND boundary prevents any daemon submission or subprocess', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'turtles-boundary-stop-'));
+  const effectPath = path.join(dir, 'side-effects.txt');
+  const config = realDaemonConfig(dir);
+  const daemon = createDaemonServer(config);
+  const addr = await daemon.listen();
+  const storeRef = {};
+  const sender = { tab: { id: 92 } };
+  const request = {
+    type: 'EXEC_COMMAND',
+    command: `printf x >> '${effectPath}'`,
+    turnId: 'stop-turn',
+    seq: 1,
+    idempotencyKey: 'stop-step',
+    executionId: 'exec-stop-boundary',
+    timeoutMs: 5_000,
+  };
+
+  const harnessOptions = {
+    storeRef,
+    stored: {
+      token: config.token,
+      daemonUrl: `http://127.0.0.1:${addr.port}`,
+      nativeHostAvailable: false,
+    },
+    realTimers: true,
+    fetchImpl: (url, options = {}) => fetch(url, options),
+  };
+
+  try {
+    const ledger = new ExecutionLedger(storageAdapter(storeRef));
+    await ledger.claim({
+      fingerprint: 'exec-stop-boundary',
+      idempotencyKey: 'stop-step',
+      workHash: 'stop-work',
+      turnId: 'stop-turn',
+      seq: 1,
+      sessionId: 'tab-92',
+    });
+
+    const first = createHarness(harnessOptions);
+    await first.send({ type: 'ACTIVATE_EMERGENCY_STOP', reason: 'boundary test' }, sender);
+    const blocked = await first.send(request, sender);
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.code, 'emergency_stop');
+    assert.equal(first.fetchCalls.filter((call) => call.url.endsWith('/api/exec')).length, 0);
+    assert.equal((await ledger.get('exec-stop-boundary'))?.status, 'claimed');
+
+    const restarted = createHarness(harnessOptions);
+    const stillBlocked = await restarted.send(request, sender);
+    assert.equal(stillBlocked.ok, false);
+    assert.equal(stillBlocked.code, 'emergency_stop');
+    assert.equal(restarted.fetchCalls.filter((call) => call.url.endsWith('/api/exec')).length, 0);
+
+    const afterClaim = await restarted.send(request, sender);
+    assert.equal(afterClaim.ok, false);
+    assert.equal(afterClaim.code, 'emergency_stop');
+    assert.equal((await ledger.get('exec-stop-boundary'))?.status, 'claimed');
+    assert.equal(effectCount(effectPath), 0);
+    assert.equal(fs.existsSync(config.auditLogPath), false);
+  } finally {
+    await daemon.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

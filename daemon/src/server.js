@@ -98,7 +98,7 @@ function readJsonBody(req) {
 export function createDaemonServer(config, executor = new TerminalExecutor(config)) {
   const wsHub = new WebSocketHub();
   const idempotency = new IdempotencyStore({
-    ttlMs: DEFAULT_IDEMPOTENCY_TTL_MS,
+    ttlMs: config.idempotencyTtlMs ?? DEFAULT_IDEMPOTENCY_TTL_MS,
     resultStorePath: config.resultStorePath || null,
     maxStoreBytes: config.maxResultStoreBytes,
     resolveRequest: (request) => executor.prepareExecutionRequest(request),
@@ -128,6 +128,21 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
     const prepared = executor.prepareExecutionRequest(request);
     const fingerprint = executionFingerprint(prepared);
     if (reconciled) {
+      const entry = executionLedger.get(request);
+      const retained = idempotency.get(
+        request.sessionId,
+        request.idempotencyKey || request.executionId,
+      );
+      if (entry?.status === 'completed' && !retained) {
+        auditExecutionEvent('completed_result_expired', request, { reconciliation: true });
+        return {
+          statusCode: 409,
+          payload: correlateExecutionResult({
+            status: 'reconciliation_required',
+            error: 'This execution identity completed but its retained result has expired. Reissue this command with a new execution identity.',
+          }, request),
+        };
+      }
       await executionLedger.authorizeUncertain(request, fingerprint);
       auditExecutionEvent('uncertain_reconciliation_authorized', request);
     } else {

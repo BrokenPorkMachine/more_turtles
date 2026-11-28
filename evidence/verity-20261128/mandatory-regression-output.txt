@@ -1,15 +1,21 @@
-✔ backend crash and reconnect replays the original identity without a second subprocess (66.519ms)
-✔ a lost acknowledgement is UNCERTAIN, never auto-retried, and requires explicit reconciliation (71.669584ms)
-✔ 100 rediscoveries of one block with changing DOM keys execute it once (4.435166ms)
-✔ an injected assistant result never makes the earlier command eligible again (0.830042ms)
-✔ a refresh during execution preserves identity and recovers the stored result exactly once (1.250083ms)
-✔ a simulated extension restart after completion returns the stored result without executing (1.133875ms)
-✔ simultaneous claims for one identity produce exactly one execution claim (0.246583ms)
-✔ reusing an idempotency key for different work is rejected without execution (0.084583ms)
-✔ emergency stop persists across restarts and blocks a pending command (0.501375ms)
-✔ identical command text issued twice as distinct authorized commands executes twice (1.221417ms)
-ℹ tests 357
-ℹ pass 355
+✔ backend crash and reconnect replays the original identity without a second subprocess (532.115792ms)
+✔ an abrupt SIGKILL after a durable claim leaves no subprocess and requires authorization (402.865375ms)
+✔ an abrupt SIGKILL during a harmless subprocess is never automatically re-executed (5406.281291ms)
+✔ twelve concurrent reconciliations after restart produce one completed identity and one side effect (485.837208ms)
+✔ a completed identity rediscovered after the real result TTL expires never re-executes (1577.9845ms)
+✔ a lost acknowledgement is UNCERTAIN, never auto-retried, and requires explicit reconciliation (528.102042ms)
+✔ emergency stop at the EXEC_COMMAND boundary prevents any daemon submission or subprocess (3.981375ms)
+✔ 100 rediscoveries of one block with changing DOM keys execute it once (5.129542ms)
+✔ an injected assistant result never makes the earlier command eligible again (1.108125ms)
+✔ a refresh during execution preserves identity and recovers the stored result exactly once (2.221833ms)
+✔ a simulated extension restart after completion returns the stored result without executing (2.495083ms)
+✔ simultaneous claims for one identity produce exactly one execution claim (0.436583ms)
+✔ reusing an idempotency key for different work is rejected without execution (0.1165ms)
+✔ emergency stop persists across restarts and blocks a pending command (0.801625ms)
+✔ identical command text issued twice as distinct authorized commands executes twice (2.757834ms)
+✔ a disposable conversation survives browser reload and extension restart with one real subprocess (70.237292ms)
+ℹ tests 364
+ℹ pass 362
 ℹ fail 0
 ℹ skipped 2
-Parallel smoke passed in 1156ms (sandbox daemon; smoke-a-32df7194, smoke-b-32df7194)
+Parallel smoke passed in 1151ms (sandbox daemon; smoke-a-f01d3634, smoke-b-f01d3634)

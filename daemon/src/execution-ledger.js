@@ -27,6 +27,25 @@ export class ExecutionLedger {
     this.failures = 0;
     this.lastError = null;
     this._load();
+    this._reconcileStaleEntries();
+  }
+
+  /**
+   * A claim left by another process has an unknown outcome after an abrupt
+   * stop. Converting it to uncertain on startup is fail-closed: automatic
+   * retries cannot silently re-execute it, but explicit reconciliation can.
+   */
+  _reconcileStaleEntries() {
+    let changed = false;
+    for (const entry of this.entries.values()) {
+      if (!['claimed', 'running'].includes(entry.status) || entry.pid === process.pid) continue;
+      entry.status = 'uncertain';
+      entry.resultStatus = 'reconciliation_required';
+      entry.reason = 'previous_process';
+      entry.updatedAt = Date.now();
+      changed = true;
+    }
+    if (changed) this._persist();
   }
 
   static key(request) {
