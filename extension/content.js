@@ -9,6 +9,7 @@
   const protocol = await import(chrome.runtime.getURL('shared/protocol.js'));
   const adapters = await import(chrome.runtime.getURL('shared/adapters.js'));
   const { CommandQueue } = await import(chrome.runtime.getURL('shared/queue.js'));
+  const { commandFingerprint, commandHash } = await import(chrome.runtime.getURL('shared/execution-ledger.js'));
   const { approvalKeyFor, isBasicProjectRead, isWorkspaceEscapeCommand } = await import(
     chrome.runtime.getURL('shared/approval.js')
   );
@@ -48,6 +49,8 @@
     scanTimer: null,
     currentTurnId: null,
     conversationKey: adapters.getConversationKey(adapter, document),
+    eligibleWatermark: -1,
+    seqByTurn: new Map(),
     conversationReadyAt: 0,
     deliveryGeneration: 0,
     composerQueue: Promise.resolve(),
@@ -139,6 +142,58 @@
     return `msg-${idx}-${hashString((messageEl.textContent || '').slice(0, 120))}`;
   }
 
+  function commandMessageSignature(commands) {
+    return hashString(JSON.stringify((commands || []).map((item) => [
+      item.index ?? null,
+      String(item.cmd || ''),
+      String(item.cwd || ''),
+      String(item.reason || ''),
+    ])));
+  }
+
+  /**
+   * Builds an identity from the command payload instead of the chat site's
+   * message attributes, which change whenever a result is injected. The
+   * occurrence ordinal keeps two intentionally identical commands distinct.
+   */
+  function stableBlockIdentity(messageEl, cmd, msgIdx, messages) {
+    const commands = extractCommandsFromMessageDom(messageEl);
+    const signature = commandMessageSignature(commands);
+    let occurrence = 0;
+    for (let i = 0; i < msgIdx; i += 1) {
+      if (commandMessageSignature(extractCommandsFromMessageDom(messages[i])) === signature) occurrence += 1;
+    }
+    const explicitKey = typeof cmd.idempotencyKey === 'string' && cmd.idempotencyKey.trim()
+      ? cmd.idempotencyKey.trim().slice(0, 200)
+      : null;
+    const fingerprint = commandFingerprint({
+      conversationKey: state.conversationKey,
+      messageSignature: signature,
+      messageOrdinal: msgIdx,
+      blockIndex: Number.isInteger(cmd.index) ? cmd.index : -1,
+      occurrence,
+      command: cmd.cmd,
+      cwd: cmd.cwd || null,
+      turnId: cmd.turnId || null,
+      seq: cmd.seq ?? null,
+      explicitKey,
+    });
+    return { fingerprint, signature, occurrence, explicitKey };
+  }
+
+  async function loadEligibleWatermark() {
+    try {
+      const response = await sendBg({
+        type: 'EXECUTION_GET_WATERMARK',
+        conversationKey: state.conversationKey,
+      });
+      const watermark = Number(response?.watermark);
+      state.eligibleWatermark = Number.isInteger(watermark) ? watermark : -1;
+    } catch {
+      state.eligibleWatermark = -1;
+    }
+  }
+
   function markProcessed(key) {
     state.processedKeys.add(key);
     if (state.processedKeys.size > 1000) {
@@ -206,6 +261,9 @@
     // its result can no longer be injected into the newly opened conversation.
     state.queue.clear();
     state.processedKeys.clear();
+    loadEligibleWatermark().catch(() => {
+      // Default to no watermark if extension storage is temporarily unavailable.
+    });
     for (const cardState of state.cardsByKey.values()) {
       if (['pending', 'sending'].includes(cardState.deliveryStatus)) {
         cardState.deliveryStatus = 'stale';
@@ -563,11 +621,16 @@
 
   async function triggerKillSwitch() {
     try {
-      const res = await sendBg({ type: 'KILL_SESSION', pauseLoop: true });
+      const [res] = await Promise.all([
+        sendBg({ type: 'KILL_SESSION', pauseLoop: true }),
+        sendBg({ type: 'ACTIVATE_EMERGENCY_STOP', reason: 'hud-kill-switch' }),
+      ]);
       state.settings.mode = 'paused';
       state.busy = false;
       renderHud();
-      setStatusLine(res.result?.killed ? 'Process killed & loop paused.' : 'Loop paused.');
+      setStatusLine(res.result?.killed
+        ? 'Process killed; loop paused and emergency stop persisted.'
+        : 'Loop paused and emergency stop persisted.');
     } catch (err) {
       setStatusLine(err.message, true);
     }
@@ -883,6 +946,7 @@
           cwd: cmdObj.cwd,
           timeoutMs: cmdObj.timeoutMs || state.daemonStatus?.defaultTimeoutMs || null,
           confirmed: effectiveConfirmed,
+          executionId: cardState.executionId || executionKey,
           ...correlation,
         });
         if (response.sessionId !== state.sessionId
@@ -896,7 +960,10 @@
         if (cardState.done) return;
         state.busy = false;
         renderHud();
-        const nonRetryable = ['idempotency_conflict', 'result_mismatch'].includes(err.code);
+        const nonRetryable = [
+          'idempotency_conflict', 'result_mismatch', 'reconciliation_required',
+          'transport_failure', 'emergency_stop', 'circuit_open',
+        ].includes(err.code);
         const retryItem = nonRetryable
           ? state.queue.markRejected(executionKey, err.message)
           : state.queue.markFailed(executionKey, err.message);
@@ -1045,6 +1112,7 @@
     let targetCmd = null;
     let uniqueKey = null;
     let idempotencyKey = null;
+    let executionRecord = null;
     let conflictClaim = false;
     for (let idx = messages.length - 1; idx >= start; idx -= 1) {
       const msgEl = messages[idx];
@@ -1053,19 +1121,131 @@
       for (const cmd of cmds) {
         const key = `${mKey}:${cmd.index}:${hashString(cmd.cmd)}`;
         if (state.processedKeys.has(key)) continue;
-        // Assign occurrence identity before claiming. Repeated commands in
-        // different assistant turns remain distinct when the model omitted a key.
-        idempotencyKey = cmd.idempotencyKey || key;
-        const claim = state.queue.claimCommandDetailed({ ...cmd, idempotencyKey });
-        if (!claim.claimed) {
-          if (claim.reason === 'idempotency_conflict') {
-            targetCmd = { ...cmd, idempotencyKey };
-            uniqueKey = key;
-            conflictClaim = true;
+        const identity = stableBlockIdentity(msgEl, cmd, idx, messages);
+        const turnId = cmd.turnId || state.currentTurnId || state.queue.currentTurnId
+          || `turn-${hashString(`${state.conversationKey}:${identity.fingerprint}`)}`;
+        const seq = Number.isFinite(cmd.seq)
+          ? cmd.seq
+          : (Number(state.seqByTurn.get(turnId)) || 0) + 1;
+        let claim;
+        if (idx <= state.eligibleWatermark) {
+          // A result injection must never make an earlier assistant message
+          // newly eligible. Only a previously claimed identity may be
+          // revisited, and only to recover its stored result.
+          const record = await sendBg({
+            type: 'EXECUTION_GET',
+            executionId: identity.fingerprint,
+          }).then((response) => response?.record || null).catch(() => null);
+          if (!record) {
+            markProcessed(key);
+            continue;
+          }
+          claim = {
+            status: record.status === 'uncertain' ? 'uncertain' : 'duplicate',
+            record,
+          };
+        } else {
+          claim = await sendBg({
+            type: 'EXECUTION_CLAIM',
+            input: {
+              fingerprint: identity.fingerprint,
+              idempotencyKey: identity.explicitKey || identity.fingerprint,
+              workHash: commandHash(JSON.stringify([cmd.cmd, cmd.cwd || null, cmd.reason || ''])),
+              turnId,
+              seq,
+              sessionId: state.sessionId,
+              conversationKey: state.conversationKey,
+              messageOrdinal: idx,
+            },
+          });
+        }
+        if (claim.status === 'emergency_stop') {
+          markProcessed(key);
+          setStatusLine('Emergency stop is active. No command was claimed.', true);
+          return;
+        }
+        if (claim.status === 'circuit_open') {
+          markProcessed(key);
+          setStatusLine('Circuit breaker opened after abnormal command submissions. No command was claimed.', true);
+          return;
+        }
+        if (claim.status === 'conflict') {
+          targetCmd = { ...cmd, turnId, seq, idempotencyKey: identity.explicitKey || identity.fingerprint };
+          uniqueKey = key;
+          conflictClaim = true;
+          break;
+        }
+        if (claim.status === 'uncertain') {
+          markProcessed(key);
+          setStatusLine('Command outcome is uncertain. Explicit reconciliation is required; nothing was re-executed.', true);
+          continue;
+        }
+        if (claim.status === 'duplicate') {
+          markProcessed(key);
+          // Reuse the original correlation values; never allocate a new seq.
+          // A refreshed page can rediscover a block whose command already
+          // completed before the refresh. Recover the stored result instead
+          // of submitting the command again.
+          const record = claim.record || {};
+          try {
+            const recovered = await sendBg({
+              type: 'GET_EXEC_RESULT',
+              turnId: record.turnId,
+              seq: record.seq,
+              idempotencyKey: record.idempotencyKey,
+            });
+            if (recovered?.result) {
+              const recoveredCmd = {
+                ...cmd,
+                executionId: record.executionId,
+                turnId: record.turnId,
+                seq: record.seq,
+                idempotencyKey: record.idempotencyKey,
+              };
+              const recoveredCard = ensureInlineCard(recoveredCmd, key);
+              recoveredCard.executionKey = record.idempotencyKey;
+              recoveredCard.executionId = record.executionId;
+              recoveredCard.correlation = commandCorrelation(recoveredCmd, record.idempotencyKey);
+              await completeCard(recoveredCard, recovered.result, { autoSubmitResult: true });
+            }
+          } catch {
+            // A missing or conflicting stored result must never trigger a retry.
           }
           continue;
         }
-        targetCmd = { ...cmd, idempotencyKey };
+        if (claim.status !== 'claimed' || !claim.record) continue;
+        executionRecord = claim.record;
+        state.seqByTurn.set(executionRecord.turnId || turnId, executionRecord.seq ?? seq);
+        await sendBg({
+          type: 'EXECUTION_SET_WATERMARK',
+          conversationKey: state.conversationKey,
+          ordinal: idx,
+        });
+        state.eligibleWatermark = Math.max(state.eligibleWatermark, idx);
+        idempotencyKey = executionRecord.idempotencyKey;
+        const claimed = state.queue.claimCommandDetailed({
+          ...cmd,
+          executionId: executionRecord.executionId,
+          turnId: executionRecord.turnId,
+          seq: executionRecord.seq,
+          idempotencyKey,
+        });
+        if (!claimed.claimed) {
+          if (claimed.reason === 'idempotency_conflict') {
+            targetCmd = { ...cmd, turnId: executionRecord.turnId, seq: executionRecord.seq, idempotencyKey };
+            uniqueKey = key;
+            conflictClaim = true;
+            break;
+          }
+          continue;
+        }
+        targetCmd = {
+          ...cmd,
+          executionId: executionRecord.executionId,
+          turnId: executionRecord.turnId,
+          seq: executionRecord.seq,
+          idempotencyKey,
+        };
         uniqueKey = key;
         break;
       }
@@ -1076,6 +1256,7 @@
     const enqueued = state.queue.enqueue({ ...targetCmd, idempotencyKey });
     const cardState = ensureInlineCard({ ...targetCmd, idempotencyKey }, uniqueKey);
     cardState.executionKey = idempotencyKey;
+    cardState.executionId = executionRecord?.executionId || null;
     if (conflictClaim) {
       markProcessed(uniqueKey);
       await reportIdempotencyConflict(cardState);
@@ -1314,6 +1495,7 @@
     // shared session rather than blocking the chat page.
     state.sessionId = 'default';
   }
+  await loadEligibleWatermark();
   markExistingCommandsSeen();
   createHud();
   await refreshStatus();

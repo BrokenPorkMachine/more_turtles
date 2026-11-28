@@ -16,7 +16,7 @@ chatgpt.com ←── Chrome Extension (content.js) ───→ background.js �
 | **Three execution modes** | **Autonomous** (safeguarded, with once-per-session approvals), **Manual Approval**, and **Paused** — switchable from the floating HUD or Side Panel |
 | **Turn counter** | Caps the autonomous loop (default 20 turns) to prevent run-away agents |
 | **Safety guardrails** | A layered blocklist (rm -rf /, mkfs, dd to block device, fork bombs…) + a confirmation tier for privilege escalation, recursive rm, remote pipe installs, force pushes, etc. |
-| **KILL SWITCH** | One-click button in the HUD, Side Panel, or popup kills the running process group and pauses the loop |
+| **KILL SWITCH** | One-click button in the HUD, Side Panel, or popup kills the running process group, pauses the loop, and persists an emergency stop that blocks new claims across refreshes and restarts |
 | **Persistent cwd** | Shell `cd` changes persist across command steps in the same session |
 | **Parallel chat sessions** | Each chat tab/window gets its own daemon session (cwd, history and busy state), so independent chats run concurrently; live events are filtered back to the originating tab |
 | **Live WebSocket stream** | The Side Panel shows real-time streaming terminal output |
@@ -117,7 +117,7 @@ Click **Inject Agent Prompt** (or use the Side Panel's "Start Agent" with your t
 
 > If a reply is already on screen (for example you reloaded the extension after the model responded), Turtles deliberately treats it as already seen. Click **Re-scan Last Message** in the HUD to process it.
 
-Commands are claimed by their own identity (`cmd` + `idempotencyKey`), not by DOM position, so a chat re-render after an inline result card is inserted cannot dispatch the same command twice. If a result ever needs to be posted again, use the card's **Re-send Result to ChatGPT** button.
+Commands are claimed by a durable execution identity bound to the originating conversation, assistant message ordinal, command-block index, command payload, and explicit correlation fields (`turnId`, `seq`, `idempotencyKey` when supplied). Chat-site message attributes and re-renders do not change that identity, while two intentionally issued identical commands in different assistant turns remain distinct. The claim is persisted in extension storage before `EXEC_COMMAND` is sent and again in the daemon's execution ledger before the subprocess starts. If an outcome cannot be established, the identity becomes `uncertain`; no automatic retry is attempted. If a result ever needs to be posted again, use the card's **Re-send Result to ChatGPT** button.
 
 The HUD shows a live diagnostic line (`site · messages · commands · streaming · session · mode · dispatched · dupes blocked`). Detection uses a debounced MutationObserver plus a 2-second safety poll; if a chat site leaves its "stop generating" button visible after completion, the scan retries every 600 ms instead of giving up. If automatic detection still isn't picking up a reply, paste the command JSON into the **Run JSON** field in the HUD to execute it directly — this bypasses chat DOM detection entirely and still applies all daemon safety checks.
 
@@ -250,6 +250,7 @@ All routes except `/health` require `Authorization: Bearer <token>`.
 | `GET` | `/health` | Liveness check (no auth) |
 | `GET` | `/api/status?sessionId=…` | Session status, cwd, busy flag, audit/result-store health |
 | `POST` | `/api/exec` | Run a command |
+| `POST` | `/api/exec/reconcile` | Retry an `uncertain` execution only with `authorizeUncertain: true` |
 | `GET` | `/api/exec/result?sessionId=…&idempotencyKey=…` | Retrieve a retained terminal result (`404` while absent/not ready) |
 | `POST` | `/api/kill` | Kill running command + optionally pause loop |
 | `POST` | `/api/session/reset` | Reset session cwd and history |
@@ -275,7 +276,7 @@ All routes except `/health` require `Authorization: Bearer <token>`.
 }
 ```
 
-Results include `redaction`, `checkpointId`, `turnId`, `seq` and `idempotencyKey` so the chat UI can correlate output with the exact step. Idempotency is scoped to the daemon's result store, session, canonical cwd, turn and sequence. Concurrent retries share one execution; reusing a key for different work returns `409 idempotency_conflict` and never returns the old result. Completed results are retained for 5 minutes by default and are persisted locally, so recovery and idempotent replay still work after a daemon restart. In-flight commands are never persisted; use `--no-result-store` to keep results in memory only.
+Results include `redaction`, `checkpointId`, `turnId`, `seq`, `idempotencyKey` and `executionId` so the chat UI can correlate output with the exact step. Idempotency is scoped to the daemon's result store, session, canonical cwd, turn and sequence. Concurrent retries share one execution; reusing a key for different work returns `409 idempotency_conflict` and never returns the old result. The separate execution ledger persists claim/running/completed/uncertain state before the subprocess starts. An uncertain identity returns `409 reconciliation_required` from `/api/exec`; `/api/exec/reconcile` requires explicit `authorizeUncertain: true` and retrieves the stored result rather than automatically re-running the command. Completed results are retained for 5 minutes by default and are persisted locally, so recovery and idempotent replay still work after a daemon restart. Use `--no-result-store` to keep results in memory only.
 
 ### WebSocket events
 

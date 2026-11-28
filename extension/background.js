@@ -1,4 +1,9 @@
 import { commandCorrelation, resultMatchesCommand } from './shared/protocol.js';
+import { ExecutionLedger } from './shared/execution-ledger.js';
+
+// Single arbiter for durable command claims. Content scripts ask the service
+// worker to claim; two tabs or two refreshes cannot both win the same identity.
+const executionLedger = new ExecutionLedger(chrome.storage.local);
 
 // =============================================================================
 // Turtles Background Service Worker
@@ -679,7 +684,7 @@ chrome.runtime.onStartup.addListener(() => bootstrap());
 // ── Message router ────────────────────────────────────────────────────────────
 const PRIVILEGED_MESSAGE_TYPES = new Set([
   'CONNECT_NATIVE_HOST', 'DISCONNECT_NATIVE_HOST', 'RESET_SESSION', 'ROLLBACK',
-  'GET_AUDIT', 'GET_CHECKPOINTS', 'SEND_TO_CHATGPT_TAB',
+  'GET_AUDIT', 'GET_CHECKPOINTS', 'SEND_TO_CHATGPT_TAB', 'SET_EMERGENCY_STOP',
 ]);
 
 function requireExtensionPage(sender) {
@@ -723,6 +728,62 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         await sendToChatTab(target.tabId, { type: 'SESSION_RESET', sessionId: target.sessionId });
         sendResponse({ ok: true });
+        return;
+      }
+
+      case 'EXECUTION_CLAIM': {
+        const claim = await executionLedger.claim(message.input || {});
+        sendResponse({ ok: true, ...claim });
+        return;
+      }
+
+      case 'EXECUTION_GET': {
+        const record = await executionLedger.get(message.executionId);
+        sendResponse({ ok: true, record });
+        return;
+      }
+
+      case 'EXECUTION_COMPLETE': {
+        const record = await executionLedger.complete(message.executionId, message.result || {});
+        sendResponse({ ok: true, record });
+        return;
+      }
+
+      case 'EXECUTION_SET_WATERMARK': {
+        const result = await executionLedger.setWatermark(message.conversationKey, message.ordinal);
+        sendResponse({ ok: true, ...result });
+        return;
+      }
+
+      case 'EXECUTION_GET_WATERMARK': {
+        const watermark = await executionLedger.getWatermark(message.conversationKey);
+        sendResponse({ ok: true, watermark });
+        return;
+      }
+
+      case 'EXECUTION_AUDIT': {
+        const entries = await executionLedger.getAudit();
+        sendResponse({ ok: true, entries });
+        return;
+      }
+
+      case 'GET_EMERGENCY_STOP': {
+        const active = await executionLedger.isEmergencyStopped();
+        sendResponse({ ok: true, active });
+        return;
+      }
+
+      case 'ACTIVATE_EMERGENCY_STOP': {
+        const result = await executionLedger.setEmergencyStop(true, message.reason || 'hud');
+        broadcastExtensionEvent({ type: 'EMERGENCY_STOP_UPDATED', active: result.active });
+        sendResponse({ ok: true, active: result.active });
+        return;
+      }
+
+      case 'SET_EMERGENCY_STOP': {
+        const result = await executionLedger.setEmergencyStop(message.enabled === true, message.reason || 'extension-page');
+        broadcastExtensionEvent({ type: 'EMERGENCY_STOP_UPDATED', active: result.active });
+        sendResponse({ ok: true, active: result.active });
         return;
       }
 
@@ -819,6 +880,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'EXEC_COMMAND': {
+        if (await executionLedger.isEmergencyStopped()) {
+          throw Object.assign(new Error('Emergency stop is active. No command was submitted.'), { code: 'emergency_stop' });
+        }
         const settings = await getSettings();
         const sessionId = await resolveSessionId(message, sender, settings);
         let commandTimeout = Number(message.timeoutMs);
@@ -827,22 +891,45 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           commandTimeout = status.defaultTimeoutMs || 60_000;
         }
         const correlation = commandCorrelation(message, message.idempotencyKey);
-        const result = await daemonFetch('/api/exec', {
-          method: 'POST',
-          body: JSON.stringify({
-            command: message.command,
-            sessionId,
-            cwd: message.cwd || null,
-            timeoutMs: commandTimeout,
-            confirmed: Boolean(message.confirmed),
-            ...correlation,
-          }),
-        }, executionTransportTimeout(commandTimeout));
+        const executionId = typeof message.executionId === 'string' && message.executionId
+          ? message.executionId.slice(0, 200)
+          : (correlation.idempotencyKey || null);
+        const existing = executionId ? await executionLedger.get(executionId) : null;
+        if (existing?.status === 'uncertain') {
+          throw Object.assign(
+            new Error('This command has an uncertain outcome and requires explicit reconciliation before any retry.'),
+            { code: 'reconciliation_required' },
+          );
+        }
+        let result;
+        try {
+          result = await daemonFetch('/api/exec', {
+            method: 'POST',
+            body: JSON.stringify({
+              command: message.command,
+              sessionId,
+              cwd: message.cwd || null,
+              timeoutMs: commandTimeout,
+              confirmed: Boolean(message.confirmed),
+              ...correlation,
+              executionId,
+            }),
+          }, executionTransportTimeout(commandTimeout));
+        } catch (error) {
+          if (executionId) await executionLedger.markUncertain(executionId, error?.code || 'transport_failure');
+          throw error;
+        }
         if (!resultMatchesCommand(result, correlation, correlation.idempotencyKey, sessionId)) {
+          if (executionId) await executionLedger.markUncertain(executionId, 'result_mismatch');
           throw Object.assign(
             new Error('Daemon returned a result that does not match this command session, turn, sequence and idempotency key.'),
             { code: 'result_mismatch' },
           );
+        }
+        if (executionId) {
+          await executionLedger.complete(executionId, result.status === 'reconciliation_required'
+            ? { status: 'uncertain' }
+            : result);
         }
         sendResponse({ ok: true, result, sessionId });
         return;

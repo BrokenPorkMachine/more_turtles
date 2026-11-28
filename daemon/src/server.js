@@ -1,5 +1,6 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { URL } from 'node:url';
 import { TerminalExecutor } from './executor.js';
 import { WebSocketHub } from './ws.js';
@@ -7,9 +8,11 @@ import { DEFAULT_IDEMPOTENCY_TTL_MS } from './config.js';
 import {
   IdempotencyStore,
   correlateExecutionResult,
+  executionFingerprint,
   normalizeExecutionRequest,
   normalizeSessionId,
 } from './idempotency.js';
+import { ExecutionLedger } from './execution-ledger.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -100,6 +103,91 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
     maxStoreBytes: config.maxResultStoreBytes,
     resolveRequest: (request) => executor.prepareExecutionRequest(request),
   });
+  const ledgerPath = config.executionLedgerPath
+    || (config.resultStorePath
+      ? path.join(path.dirname(config.resultStorePath), 'execution-ledger.json')
+      : (config.configPath ? path.join(path.dirname(config.configPath), 'execution-ledger.json') : null));
+  const executionLedger = new ExecutionLedger({ ledgerPath });
+
+  const auditExecutionEvent = (type, request, fields = {}) => {
+    if (!executor.audit) return;
+    try {
+      executor.audit.append({
+        type,
+        sessionId: request?.sessionId || null,
+        turnId: request?.turnId ?? null,
+        seq: request?.seq ?? null,
+        executionId: request?.executionId ?? null,
+        idempotencyKey: request?.idempotencyKey ?? null,
+        ...fields,
+      });
+    } catch (error) { executor.audit?.recordFailure?.(error); }
+  };
+
+  async function runExecution(request, { reconciled = false } = {}) {
+    const prepared = executor.prepareExecutionRequest(request);
+    const fingerprint = executionFingerprint(prepared);
+    if (reconciled) {
+      await executionLedger.authorizeUncertain(request, fingerprint);
+      auditExecutionEvent('uncertain_reconciliation_authorized', request);
+    } else {
+      const claim = await executionLedger.claim(request, fingerprint);
+      if (claim.status === 'reconciliation_required') {
+        auditExecutionEvent('execution_reconciliation_required', request, {
+          previousStatus: claim.entry?.status || null,
+        });
+        return {
+          statusCode: 409,
+          payload: correlateExecutionResult({
+            status: 'reconciliation_required',
+            error: 'This execution identity has an uncertain or previous-process outcome. Explicit reconciliation is required.',
+          }, request),
+        };
+      }
+      if (claim.status === 'completed') {
+        const cached = idempotency.get(request.sessionId, request.idempotencyKey || request.executionId);
+        if (cached) {
+          auditExecutionEvent('completed_result_replayed', request);
+          return {
+            statusCode: 200,
+            payload: correlateExecutionResult({ ...cached, idempotencyReplay: true }, request),
+          };
+        }
+        auditExecutionEvent('completed_result_expired', request);
+        return {
+          statusCode: 409,
+          payload: correlateExecutionResult({
+            status: 'reconciliation_required',
+            error: 'This execution identity completed but its retained result has expired. Explicit reconciliation is required.',
+          }, request),
+        };
+      }
+      if (claim.status === 'claimed') await executionLedger.markRunning(claim.key);
+    }
+
+    try {
+      const { result } = await idempotency.run(request, async () => (
+        correlateExecutionResult(await executor.execute(request), request)
+      ));
+      const key = ExecutionLedger.key(request);
+      if (key) await executionLedger.complete(key, result);
+      if (result.status === 'reconciliation_required') {
+        return { statusCode: 409, payload: correlateExecutionResult(result, request) };
+      }
+      return {
+        statusCode: result.status === 'busy' ? 409 : 200,
+        payload: correlateExecutionResult(result, request),
+      };
+    } catch (error) {
+      const code = error?.code || 'execution_error';
+      if (code !== 'idempotency_conflict') {
+        const key = ExecutionLedger.key(request);
+        if (key) await executionLedger.markUncertain(key, code);
+        auditExecutionEvent('execution_uncertain', request, { reason: code });
+      }
+      throw error;
+    }
+  }
 
   const forwardEvent = (eventName) => (payload) => {
     wsHub.broadcast(eventName, payload);
@@ -180,6 +268,7 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
           ...executor.getStatus(sessionId),
           audit: executor.audit?.getHealth?.() ?? null,
           resultStore: idempotency.getHealth(),
+          executionLedger: executionLedger.getHealth(),
         }, origin);
         return;
       }
@@ -200,12 +289,31 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
           sessionId: body.sessionId || sessionId,
         });
         executionRequest = request;
-        const { result } = await idempotency.run(request, async () => (
-          correlateExecutionResult(await executor.execute(request), request)
-        ));
-        const correlated = correlateExecutionResult(result, request);
-        const statusCode = correlated.status === 'busy' ? 409 : 200;
-        sendJson(res, statusCode, correlated, origin);
+        const completed = await runExecution(request);
+        sendJson(res, completed.statusCode, completed.payload, origin);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/exec/reconcile') {
+        const body = await readJsonBody(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.command !== 'string') {
+          sendJson(res, 400, { error: 'Missing required string field: command' }, origin);
+          return;
+        }
+        if (body.authorizeUncertain !== true) {
+          sendJson(res, 403, {
+            status: 'authorization_required',
+            error: 'Retrying an uncertain execution requires authorizeUncertain: true.',
+          }, origin);
+          return;
+        }
+        const request = normalizeExecutionRequest({
+          ...body,
+          sessionId: body.sessionId || sessionId,
+        });
+        executionRequest = request;
+        const reconciled = await runExecution(request, { reconciled: true });
+        sendJson(res, reconciled.statusCode, reconciled.payload, origin);
         return;
       }
 
@@ -330,6 +438,7 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
     executor,
     wsHub,
     idempotency,
+    executionLedger,
     listen: () =>
       new Promise((resolve, reject) => {
         server.once('error', reject);

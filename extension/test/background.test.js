@@ -6,13 +6,16 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { commandCorrelation, resultMatchesCommand } from '../shared/protocol.js';
+import { ExecutionLedger } from '../shared/execution-ledger.js';
 import { approvalKeyFor } from '../shared/approval.js';
 import { createDaemonServer } from '../../daemon/src/server.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BACKGROUND_SOURCE = fs.readFileSync(path.join(HERE, '..', 'background.js'), 'utf8');
 // The VM harness injects this module dependency directly.
-const BACKGROUND = BACKGROUND_SOURCE.replace(/^import .* from '\.\/shared\/protocol\.js';\n/m, '');
+const BACKGROUND = BACKGROUND_SOURCE
+  .replace(/^import .* from '\.\/shared\/protocol\.js';\n/m, '')
+  .replace(/^import .* from '\.\/shared\/execution-ledger\.js';\n/m, '');
 const MANIFEST = JSON.parse(
   fs.readFileSync(path.join(HERE, '..', 'manifest.json'), 'utf8'),
 );
@@ -124,6 +127,7 @@ function createHarness({
     AbortController: TrackingAbortController,
     commandCorrelation,
     resultMatchesCommand,
+    ExecutionLedger,
     fetch: async (url, options = {}) => {
       fetchCalls.push({ url, options });
       return fetchImpl ? fetchImpl(url, options) : defaultFetch(url, options);

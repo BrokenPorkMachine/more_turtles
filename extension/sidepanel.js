@@ -413,7 +413,7 @@ $('clear-log-btn').addEventListener('click', () => {
 
 document.querySelectorAll('[data-activity]').forEach((tab) => {
   tab.addEventListener('click', () => {
-    activityView = tab.dataset.activity;
+    activityView = /** @type {HTMLElement} */ (tab).dataset.activity;
     document.querySelectorAll('[data-activity]').forEach((other) => {
       const active = other === tab;
       other.classList.toggle('active', active);

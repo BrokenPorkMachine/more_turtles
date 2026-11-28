@@ -110,6 +110,13 @@ export function loadOrCreateConfig(overrides = {}) {
     maxCheckpoints: overrides.maxCheckpoints
       ?? boundedInteger(persisted.maxCheckpoints, DEFAULT_MAX_CHECKPOINTS, 1, 100),
     resultStorePath,
+    executionLedgerPath: overrides.executionLedgerPath === null
+      || (overrides.executionLedgerPath === undefined && persisted.executionLedgerPath === null)
+      ? null
+      : resolveStoredPath(
+        overrides.executionLedgerPath !== undefined ? overrides.executionLedgerPath : persisted.executionLedgerPath,
+        path.join(dir, 'execution-ledger.json'),
+      ),
     maxResultStoreBytes: boundedInteger(
       overrides.maxResultStoreBytes ?? persisted.maxResultStoreBytes,
       DEFAULT_MAX_RESULT_STORE_BYTES,
@@ -141,6 +148,7 @@ export function loadOrCreateConfig(overrides = {}) {
       maxCheckpointBytes: config.maxCheckpointBytes,
       maxCheckpoints: config.maxCheckpoints,
       resultStorePath: config.resultStorePath,
+      executionLedgerPath: config.executionLedgerPath,
       maxResultStoreBytes: config.maxResultStoreBytes,
       auditLogPath: config.auditLogPath,
       checkpointRoot: config.checkpointRoot,

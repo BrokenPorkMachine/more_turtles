@@ -35,6 +35,9 @@ export function normalizeExecutionRequest(input = {}) {
     idempotencyKey: typeof input.idempotencyKey === 'string' && input.idempotencyKey.trim()
       ? input.idempotencyKey.trim().slice(0, 200)
       : null,
+    executionId: typeof input.executionId === 'string' && input.executionId.trim()
+      ? input.executionId.trim().slice(0, 200)
+      : null,
   };
 }
 
@@ -45,16 +48,22 @@ export function correlateExecutionResult(result, request) {
     turnId: request.turnId,
     seq: request.seq,
     idempotencyKey: request.idempotencyKey,
+    executionId: request.executionId ?? null,
   };
 }
 
-function fingerprint(request) {
+export function executionFingerprint(request) {
   return crypto.createHash('sha256').update(JSON.stringify({
     command: request.command,
     cwd: request.cwd,
     turnId: request.turnId,
     seq: request.seq,
+    executionId: request.executionId ?? null,
   })).digest('hex');
+}
+
+function fingerprint(request) {
+  return executionFingerprint(request);
 }
 
 function isReplayable(result) {
@@ -123,9 +132,8 @@ export class IdempotencyStore {
   }
 
   _key(request) {
-    return request.idempotencyKey
-      ? JSON.stringify([request.sessionId, request.idempotencyKey])
-      : null;
+    const identity = request.idempotencyKey || request.executionId || null;
+    return identity ? JSON.stringify([request.sessionId, identity]) : null;
   }
 
   _conflict(message, request) {
