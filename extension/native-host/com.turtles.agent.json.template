@@ -1,0 +1,9 @@
+{
+  "name": "com.turtles.agent",
+  "description": "Turtles Terminal Agent — Native Messaging Host",
+  "path": "__HOST_PATH__",
+  "type": "stdio",
+  "allowed_origins": [
+    "__EXTENSION_ORIGIN__"
+  ]
+}

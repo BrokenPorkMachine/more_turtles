@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Turtles Terminal Agent</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="title-row">
+      <span id="conn-dot" class="dot"></span>
+      <h1>Turtles Terminal</h1>
+      <span id="ws-badge" class="pill">WS off</span>
+    </div>
+    <button id="kill-btn" class="btn btn-danger">KILL SWITCH</button>
+  </header>
+
+  <section class="card">
+    <div class="section-title">Daemon Connection</div>
+    <div class="native-host-row" id="native-host-row">
+      <span id="native-dot" class="dot"></span>
+      <span id="native-label">Native Host: checking…</span>
+      <button id="connect-native-btn" class="btn-mini">Auto-Connect</button>
+    </div>
+    <div class="row">
+      <label for="daemon-url">URL</label>
+      <input id="daemon-url" type="text" placeholder="http://127.0.0.1:47391" />
+    </div>
+    <div class="row">
+      <label for="daemon-token">Token</label>
+      <input id="daemon-token" type="password" placeholder="Auto-filled by native host, or paste manually" />
+    </div>
+    <div class="btn-row">
+      <button id="save-conn-btn" class="btn btn-primary">Save &amp; Connect</button>
+      <button id="refresh-btn" class="btn btn-secondary">Refresh</button>
+    </div>
+    <div class="meta-line">
+      <span>Session:</span>
+      <code id="session-display">(resolving…)</code>
+    </div>
+    <div class="meta-line">
+      <span>CWD:</span>
+      <code id="cwd-display">(disconnected)</code>
+    </div>
+    <div id="conn-msg" class="status-msg"></div>
+  </section>
+
+  <section class="card">
+    <div class="section-title">Launch Agent Task on ChatGPT</div>
+    <textarea id="task-input" rows="3" placeholder="e.g. Inspect this repo, run the test suite, and fix any failing tests."></textarea>
+    <div class="btn-row">
+      <button id="launch-task-btn" class="btn btn-primary">Start Agent on ChatGPT</button>
+      <button id="reset-session-btn" class="btn btn-secondary">Reset Session</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-title">Loop Policy</div>
+    <div class="grid-2">
+      <div>
+        <label for="mode-select">Mode</label>
+        <select id="mode-select">
+          <option value="autonomous">Autonomous (safeguarded)</option>
+          <option value="manual">Manual approval</option>
+          <option value="paused">Paused</option>
+        </select>
+      </div>
+      <div>
+        <label for="max-turns">Max Turns</label>
+        <input id="max-turns" type="number" min="1" max="100" value="20" />
+      </div>
+    </div>
+  </section>
+
+  <section class="card terminal-card">
+    <div class="terminal-header">
+      <span class="section-title">Live Terminal Stream</span>
+      <button id="clear-log-btn" class="btn-mini">Clear</button>
+    </div>
+    <pre id="terminal-log" class="terminal-log">Waiting for terminal activity...</pre>
+    <form id="manual-cmd-form" class="cmd-form">
+      <input id="manual-cmd-input" type="text" placeholder="Run local command (e.g. pwd)" />
+      <button type="submit" class="btn btn-secondary">Run</button>
+    </form>
+  </section>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

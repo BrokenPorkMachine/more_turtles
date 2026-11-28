@@ -1,0 +1,5 @@
+node_modules/
+extension/native-host/host-wrapper.sh
+extension/native-host/host-wrapper.bat
+*.log
+.DS_Store

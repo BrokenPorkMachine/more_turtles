@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Turtles Terminal</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="header">
+    <div class="title">
+      <span id="dot" class="dot"></span>
+      <span>Turtles Terminal</span>
+    </div>
+    <button id="open-panel-btn" class="btn-mini">Open Side Panel</button>
+  </div>
+
+  <label for="token">Pairing Token</label>
+  <input id="token" type="password" placeholder="Paste token from daemon output" />
+
+  <label for="url">Daemon URL</label>
+  <input id="url" type="text" placeholder="http://127.0.0.1:47391" />
+
+  <label for="mode">Loop Mode</label>
+  <select id="mode">
+    <option value="autonomous">Autonomous (safeguarded)</option>
+    <option value="manual">Manual approval</option>
+    <option value="paused">Paused</option>
+  </select>
+
+  <div class="actions">
+    <button id="save-btn" class="btn btn-primary">Connect</button>
+    <button id="kill-btn" class="btn btn-danger">STOP / KILL</button>
+  </div>
+
+  <div id="status" class="status">Checking daemon...</div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,321 @@
+#turtles-hud {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483000;
+  width: 310px;
+  background: rgba(15, 23, 42, 0.96);
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  backdrop-filter: blur(8px);
+}
+
+.turtles-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.turtles-hud-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.turtles-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+  background: #64748b;
+}
+
+.turtles-dot-ok {
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+}
+
+.turtles-dot-busy {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+}
+
+.turtles-dot-err {
+  background: #ef4444;
+}
+
+.turtles-badge {
+  background: #1e293b;
+  color: #94a3b8;
+  border: 1px solid #334155;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.turtles-hud-actions-top {
+  display: flex;
+  gap: 4px;
+}
+
+.turtles-icon-btn {
+  background: #1e293b;
+  color: #cbd5e1;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.turtles-icon-btn:hover {
+  background: #334155;
+}
+
+.turtles-hud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 12px;
+}
+
+.turtles-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.turtles-label {
+  color: #94a3b8;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.turtles-cwd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #34d399;
+  background: #020617;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.turtles-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: #020617;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.turtles-mode-btn {
+  background: transparent;
+  color: #94a3b8;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.turtles-mode-btn.active {
+  background: #10b981;
+  color: #022c22;
+  font-weight: 700;
+}
+
+.turtles-btn-row {
+  display: flex;
+  gap: 6px;
+}
+
+.turtles-btn {
+  border: none;
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: 1;
+}
+
+.turtles-btn-primary {
+  background: #10b981;
+  color: #022c22;
+}
+
+.turtles-btn-primary:hover {
+  background: #34d399;
+}
+
+.turtles-btn-secondary {
+  background: #334155;
+  color: #f1f5f9;
+}
+
+.turtles-btn-secondary:hover {
+  background: #475569;
+}
+
+.turtles-btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.turtles-btn-danger:hover {
+  background: #ef4444;
+}
+
+.turtles-manual-row {
+  display: flex;
+  gap: 6px;
+}
+
+.turtles-manual-row input {
+  flex: 1;
+  min-width: 0;
+  background: #020617;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.turtles-manual-row .turtles-btn {
+  flex: 0 0 auto;
+  background: #334155;
+  color: #f1f5f9;
+}
+
+.turtles-diag-line {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turtles-status-line {
+  font-size: 11px;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turtles-status-line.turtles-error {
+  color: #fca5a5;
+}
+
+/* Inline execution card inside ChatGPT assistant turns */
+.turtles-exec-card {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-left: 4px solid #10b981;
+  border-radius: 10px;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  scroll-margin-bottom: 180px;
+}
+
+.turtles-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.turtles-card-title {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.turtles-card-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.turtles-card-status.status-running {
+  background: #78350f;
+  color: #fde68a;
+}
+
+.turtles-card-status.status-warn {
+  background: #7c2d12;
+  color: #fed7aa;
+}
+
+.turtles-card-status.status-ok {
+  background: #064e3b;
+  color: #6ee7b7;
+}
+
+.turtles-card-status.status-err {
+  background: #7f1d1d;
+  color: #fecaca;
+}
+
+.turtles-card-cmd code {
+  display: block;
+  background: #020617;
+  color: #34d399;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.turtles-card-reason {
+  margin-top: 6px;
+  color: #94a3b8;
+  font-size: 11.5px;
+}
+
+.turtles-card-output {
+  margin: 8px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  background: #020617;
+  color: #e2e8f0;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.turtles-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

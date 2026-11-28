@@ -1,0 +1,18 @@
+{
+  "name": "turtles-chatgpt-terminal-agent",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module",
+  "description": "Chrome Extension + Local Node.js Terminal Bridge enabling ChatGPT to perform autonomous terminal work with safety guardrails and a kill switch.",
+  "scripts": {
+    "start": "node daemon/src/cli.js",
+    "test": "node scripts/run-tests.mjs",
+    "test:daemon": "node scripts/run-tests.mjs daemon",
+    "test:ext": "node scripts/run-tests.mjs ext",
+    "test:install": "node scripts/run-tests.mjs install",
+    "test:smoke": "node scripts/smoke-parallel.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

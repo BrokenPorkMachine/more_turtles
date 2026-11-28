@@ -1,0 +1,341 @@
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { URL } from 'node:url';
+import { TerminalExecutor } from './executor.js';
+import { WebSocketHub } from './ws.js';
+import { DEFAULT_IDEMPOTENCY_TTL_MS } from './config.js';
+import {
+  IdempotencyStore,
+  correlateExecutionResult,
+  normalizeExecutionRequest,
+  normalizeSessionId,
+} from './idempotency.js';
+
+const MAX_BODY_BYTES = 256 * 1024;
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  if (origin.startsWith('chrome-extension://')) return true;
+  if (['https://chatgpt.com', 'https://chat.openai.com', 'https://claude.ai', 'https://gemini.google.com'].includes(origin)) {
+    return true;
+  }
+  if (/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(origin)) return true;
+  return false;
+}
+
+function constantTimeEquals(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function extractBearerToken(req, urlObj, allowQueryToken = false) {
+  const auth = req.headers.authorization;
+  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+    return auth.slice(7).trim();
+  }
+  const queryToken = allowQueryToken ? urlObj?.searchParams.get('token') : null;
+  if (queryToken) return queryToken.trim();
+  return '';
+}
+
+function sendJson(res, statusCode, payload, origin = null) {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  };
+  if (origin && isAllowedOrigin(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+  res.writeHead(statusCode, headers);
+  res.end(JSON.stringify(payload));
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    let tooLarge = false;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      if (tooLarge) return;
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) {
+        tooLarge = true;
+        chunks.length = 0;
+        const error = new Error('Request body too large');
+        error.status = 413;
+        reject(error);
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          reject(new Error('JSON body must be an object'));
+          return;
+        }
+        resolve(parsed);
+      } catch {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+export function createDaemonServer(config, executor = new TerminalExecutor(config)) {
+  const wsHub = new WebSocketHub();
+  const idempotency = new IdempotencyStore({
+    ttlMs: DEFAULT_IDEMPOTENCY_TTL_MS,
+    resolveRequest: (request) => executor.prepareExecutionRequest(request),
+  });
+
+  const forwardEvent = (eventName) => (payload) => {
+    wsHub.broadcast(eventName, payload);
+  };
+  for (const eventName of ['exec:start', 'exec:output', 'exec:end', 'exec:kill', 'session:reset']) {
+    executor.on(eventName, forwardEvent(eventName));
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const origin = req.headers.origin || null;
+    if (origin && !isAllowedOrigin(origin)) {
+      sendJson(res, 403, { error: 'Origin not allowed' });
+      return;
+    }
+
+    if (req.method === 'OPTIONS') {
+      const headers = {
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '600',
+      };
+      if (origin && isAllowedOrigin(origin)) {
+        headers['Access-Control-Allow-Origin'] = origin;
+        headers['Vary'] = 'Origin';
+      }
+      res.writeHead(204, headers);
+      res.end();
+      return;
+    }
+
+    const urlObj = new URL(req.url || '/', `http://${config.host || '127.0.0.1'}:${config.port || 47391}`);
+    const pathname = urlObj.pathname;
+
+    if (req.method === 'GET' && pathname === '/health') {
+      sendJson(res, 200, { ok: true, service: 'turtles-daemon' }, origin);
+      return;
+    }
+
+    const token = extractBearerToken(req, urlObj);
+    if (!constantTimeEquals(token, config.token)) {
+      sendJson(res, 401, { error: 'Unauthorized: invalid or missing bearer token' }, origin);
+      return;
+    }
+
+    const sessionId = normalizeSessionId(urlObj.searchParams.get('sessionId'));
+    let executionRequest = null;
+
+    try {
+      if (req.method === 'DELETE' && pathname === '/api/session') {
+        const result = executor.deleteSession(sessionId);
+        if (result.ok) {
+          try { executor.audit?.append({ type: 'session_delete', sessionId }); } catch {}
+        }
+        sendJson(res, result.ok ? 200 : 409, result, origin);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/exec/result') {
+        const idempotencyKey = urlObj.searchParams.get('idempotencyKey');
+        if (!idempotencyKey) {
+          sendJson(res, 400, { error: 'Missing required idempotencyKey' }, origin);
+          return;
+        }
+        const result = idempotency.get(sessionId, idempotencyKey);
+        if (!result) {
+          sendJson(res, 404, {
+            status: 'not_ready', sessionId, idempotencyKey,
+            error: 'No retained terminal result for this idempotency key.',
+          }, origin);
+          return;
+        }
+        sendJson(res, 200, result, origin);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/status') {
+        sendJson(res, 200, executor.getStatus(sessionId), origin);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/history') {
+        sendJson(res, 200, { history: executor.getHistory(sessionId) }, origin);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/exec') {
+        const body = await readJsonBody(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.command !== 'string') {
+          sendJson(res, 400, { error: 'Missing required string field: command' }, origin);
+          return;
+        }
+        const request = normalizeExecutionRequest({
+          ...body,
+          sessionId: body.sessionId || sessionId,
+        });
+        executionRequest = request;
+        const { result } = await idempotency.run(request, () => executor.execute(request));
+        const correlated = correlateExecutionResult(result, request);
+        const statusCode = correlated.status === 'busy' ? 409 : 200;
+        sendJson(res, statusCode, correlated, origin);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/kill') {
+        const body = await readJsonBody(req);
+        const effectiveSessionId = normalizeSessionId(body.sessionId || sessionId);
+        const result = executor.killSession(effectiveSessionId);
+        sendJson(res, 200, result, origin);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/session/reset') {
+        const body = await readJsonBody(req);
+        const result = executor.resetSession(normalizeSessionId(body.sessionId || sessionId), body.cwd || null);
+        sendJson(res, result.ok ? 200 : 400, result, origin);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/audit') {
+        const limit = Math.max(1, Math.min(1000, Number(urlObj.searchParams.get('limit')) || 200));
+        const entries = executor.audit
+          ? executor.audit.read({ sessionId: sessionId || null, limit })
+          : [];
+        sendJson(res, 200, { entries }, origin);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/checkpoints') {
+        const limit = Math.max(1, Math.min(100, Number(urlObj.searchParams.get('limit')) || 20));
+        sendJson(res, 200, { checkpoints: executor.listCheckpoints({ sessionId, limit }) }, origin);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/rollback') {
+        const body = await readJsonBody(req);
+        const effectiveSessionId = normalizeSessionId(body.sessionId || sessionId);
+        const result = executor.rollbackCheckpoint(body.checkpointId, {
+          confirmed: body.confirmed === true,
+          base: body.cwd || null,
+          sessionId: effectiveSessionId,
+        });
+        if (executor.audit) {
+          try {
+            executor.audit.append({
+              type: 'rollback',
+              sessionId: effectiveSessionId,
+              checkpointId: body.checkpointId || null,
+              ok: Boolean(result.ok),
+            });
+          } catch {}
+        }
+        sendJson(res, result.ok ? 200 : 400, result, origin);
+        return;
+      }
+
+      sendJson(res, 404, { error: 'Not found' }, origin);
+    } catch (err) {
+      if (err.code === 'idempotency_conflict') {
+        sendJson(res, 409, {
+          ...(executionRequest
+            ? correlateExecutionResult({ status: err.code }, executionRequest)
+            : { status: err.code }),
+          error: err.message,
+        }, origin);
+        return;
+      }
+      const code = err.status || (err.message === 'Invalid JSON body' || err.message === 'JSON body must be an object' ? 400 : 500);
+      sendJson(res, code, { error: err.message }, origin);
+    }
+  });
+
+  server.on('upgrade', (req, socket) => {
+    const origin = req.headers.origin || null;
+    if (origin && !isAllowedOrigin(origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const urlObj = new URL(req.url || '/', `http://${config.host || '127.0.0.1'}:${config.port || 47391}`);
+    if (urlObj.pathname !== '/ws') {
+      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const token = extractBearerToken(req, urlObj, true);
+    if (!constantTimeEquals(token, config.token)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const requestedSessionId = urlObj.searchParams.get('sessionId');
+    const watchedSessionId = requestedSessionId
+      && !['all', '*'].includes(requestedSessionId.toLowerCase())
+      ? requestedSessionId.trim().slice(0, 128) || 'default'
+      : null;
+
+    const client = wsHub.handleUpgrade(req, socket, (msg) => {
+      if (msg?.type === 'kill') {
+        const effectiveSessionId = normalizeSessionId(msg.sessionId || client?.sessionId || 'default');
+        executor.killSession(effectiveSessionId);
+      } else if (msg?.type === 'ping') {
+        client?.send({ type: 'pong', ts: Date.now() });
+      }
+    });
+
+    if (client) {
+      client.sessionId = watchedSessionId;
+      client.send({
+        type: 'hello',
+        payload: executor.getStatus(watchedSessionId || 'default'),
+        ts: Date.now(),
+      });
+    }
+  });
+
+  return {
+    server,
+    executor,
+    wsHub,
+    idempotency,
+    listen: () =>
+      new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(config.port, config.host || '127.0.0.1', () => {
+          server.removeListener('error', reject);
+          resolve(server.address());
+        });
+      }),
+    close: async () => {
+      const closed = new Promise((resolve) => server.close(resolve));
+      await executor.stopAll();
+      wsHub.closeAll();
+      await closed;
+    },
+  };
+}
