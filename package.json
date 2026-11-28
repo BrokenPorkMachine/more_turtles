@@ -14,5 +14,13 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/chrome": "0.3.7",
+    "@types/node": "20.19.43",
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "typescript": "6.0.3"
   }
 }

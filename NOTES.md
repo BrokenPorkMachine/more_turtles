@@ -108,3 +108,10 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 - Cause: npm 12 prints the time field as a JSON array wrapping the object, so Object.entries saw index keys instead of version numbers. The earlier raw output had shown a closing bracket after the object and I did not catch it.
 - Withdrawn: my earlier claim that the keys are not date-ordered. The odd tails were most likely the same array shape.
 - Fix: merge array elements into one object, and print how many stable versions were parsed so that a parse failure can no longer look like a filter result. Lesson: when every item gets the same negative result, suspect the tool before the data.
+
+## 2026-11-27 - Step 2: installing dev tooling (pins chosen)
+
+- Worked: after the parsing fix the helper found eligible versions for every package: eslint 10.15.0 (published 2026-11-13, only just old enough), @eslint/js 10.0.1, globals 17.14.0, @types/node 20.19.43, @types/chrome 0.3.7, typescript 6.0.3.
+- Chose typescript 6.0.3 over 7.0.2. Why: 7.x is a native port that pulls about ten platform-specific binary packages as optional dependencies, so more code to trust, and I have no experience with it; 6.0.3 has zero dependencies. Revisit 7 later if checking speed matters (it does not at about 11k lines).
+- Install method: npm install --save-dev --save-exact --ignore-scripts --before=2026-11-14. Why: --before applies to transitive dependencies too, which the 14-day rule on direct pins alone would not cover; --ignore-scripts stops any package from running install scripts; exact pins plus a committed lockfile make CI reproducible.
+- Checks after install: npm audit signatures, then the existing suites (daemon, extension, installer behind launchctl/systemctl stubs). Reason: a hygiene test might scan the tree, and node_modules could slow or break it.
