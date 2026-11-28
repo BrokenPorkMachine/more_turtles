@@ -1,0 +1,78 @@
+# launchctl list 2026-11-28T11:08:28Z
+-	0	ca.zensoftware.aster-bridge-gateway-socket-guard
+-	0	ca.zensoftware.aster-bridge-log-rotate
+-	0	ca.zensoftware.aster-bridge.workspace-tunnel
+-	1	ca.zensoftware.ready-room-live-bridge
+-	78	ca.zensoftware.warhead.ready-room
+35633	0	ca.zensoftware.aster-bridge.mcp
+4439	0	ca.zensoftware.aster-bridge.tunnel
+48743	127	ca.zensoftware.aster-bridge.connector
+873	0	ca.zensoftware.ready-room-fabric
+885	0	ca.zensoftware.aster-bridge-gateway
+892	0	ca.zensoftware.aster.mac-agent
+
+# ca.zensoftware.aster-bridge.connector
+	state = running
+	program = /Users/failbr34k/.aster-bridge/bin/aster-bridge-supervise
+	runs = 570
+	pid = 48743
+	last exit code = 127
+		state = active
+		state = active
+	job state = running
+
+# ca.zensoftware.warhead.ready-room
+	state = spawn scheduled
+	program = /opt/homebrew/bin/node
+	working directory = /Users/failbr34k/.local/opt/warhead-releases/3.4.0-rc.1/apps/ready-room
+	runs = 1722
+	last exit code = 78: EX_CONFIG
+		state = active
+		state = active
+	job state = spawn failed
+
+# ca.zensoftware.ready-room-live-bridge
+	state = spawn scheduled
+	program = /usr/bin/python3
+	working directory = /Users/failbr34k/.aster-workspace
+	runs = 1705
+	last exit code = 1
+		state = active
+		state = active
+	job state = exited
+
+# ca.zensoftware.aster-bridge.mcp
+	state = running
+	program = /Users/failbr34k/.aster-bridge/bin/aster-bridge-supervise
+	runs = 1
+	pid = 35633
+	last exit code = (never exited)
+		state = active
+		state = active
+
+# ca.zensoftware.aster-bridge.tunnel
+	state = running
+	program = /opt/homebrew/bin/tunnel-client
+	working directory = /Users/failbr34k
+	runs = 4
+	pid = 4439
+	last exit code = 0
+		state = active
+		state = active
+	job state = running
+
+# ca.zensoftware.ready-room-fabric
+	state = running
+	program = /Users/failbr34k/.aster-bridge/bin/ready-room-fabric
+	runs = 1
+	pid = 873
+	last exit code = (never exited)
+		state = active
+		state = active
+	job state = running
+
+# loopback probes
+mcp_9696_http=404
+ready_room_fabric_8848_http=200
+curl: (7) Failed to connect to 127.0.0.1 port 18080 after 0 ms: Couldn't connect to server
+legacy_warhead_18080_http=000

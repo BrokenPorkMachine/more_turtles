@@ -1,0 +1,44 @@
+# Pre-change service status (recorded during initial investigation on 2026-11-28)
+# Source: launchctl list / launchctl print / lsof snapshots captured before any
+# source edit or service action. This file is the historical baseline; the
+# corresponding live re-check is service-status-final.txt.
+
+launchctl list (relevant labels):
+-	0	ca.zensoftware.aster-bridge-gateway-socket-guard
+-	0	ca.zensoftware.aster-bridge-log-rotate
+-	0	ca.zensoftware.aster-bridge.workspace-tunnel
+-	1	ca.zensoftware.ready-room-live-bridge
+-	78	ca.zensoftware.warhead.ready-room
+35633	0	ca.zensoftware.aster-bridge.mcp
+4439	0	ca.zensoftware.aster-bridge.tunnel
+<relaunching>	127	ca.zensoftware.aster-bridge.connector
+873	0	ca.zensoftware.ready-room-fabric
+885	0	ca.zensoftware.aster-bridge-gateway
+856	0	com.turtles.daemon
+892	0	ca.zensoftware.aster.mac-agent
+874	0	ca.zensoftware.aster.spark-tunnel
+
+Healthy processes that were deliberately left untouched:
+- gateway PID 885
+- MCP supervisor PID 35633 with listener child PID 35635 on 127.0.0.1:9696
+- tunnel PID 4439
+- ready-room-fabric PID 873 on 127.0.0.1:8848
+- turtles daemon PID 856
+- aster mac-agent PID 892
+- aster spark-tunnel PID 874
+- workspace-tunnel, gateway-socket-guard, log-rotate: completed successfully
+
+Broken processes diagnosed but not repaired (missing authoritative artifacts):
+- connector supervisor relaunching; child command missing, last exit 127
+- warhead.ready-room last exit 78: EX_CONFIG (missing WorkingDirectory and server.js)
+- ready-room-live-bridge last exit 1 (missing crew credentials JSON)
+
+Authenticated MCP baseline:
+- unauthenticated POST /mcp returned 401 unauthorized
+- authenticated POST /mcp returned HTTP 200 with 23 tools
+- installed binary SHA-256: 56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf
+- listener: mcp PID 35635 on 127.0.0.1:9696
+
+Stale Codex/tunnel connector view at investigation time:
+- 12 tools from an older stdio MCP child (PID 4449), not an auth failure
+- missing 11 workspace/diagnostic tools relative to the live 23-tool manifest

@@ -1,0 +1,6 @@
+unauthenticated_http_status=401
+authenticated_http_status=200
+tool_count=23
+tool_names_sorted=["control_service","get_agent_presence","get_live_device_status","get_task","get_task_events","get_task_result","list_agents","list_devices","list_missions","list_tasks","read_file","remove_file","run_diagnostic","system_info","workspace_files","workspace_list","workspace_output","workspace_patch","workspace_read","workspace_start","workspace_status","workspace_stop","write_file"]
+tool_names_sha256=b9b36ba271892bcc9b30ae110dafcde6109a1e1007961549abbfcccb18da0bff
+tools_json_sha256=fdddd0f3287f2d3381d66667d83871416d89b5eb8fcc50c83e25839514571190

@@ -1,0 +1,35 @@
+# commit
+29a8b38e610b8d878282c7cd24df0951fb9c9d27
+29a8b38 Harden command execution identity and reconciliation
+
+# authenticated MCP manifest
+unauthenticated_http_status=401
+authenticated_http_status=200
+tool_count=23
+tool_names_sha256=b9b36ba271892bcc9b30ae110dafcde6109a1e1007961549abbfcccb18da0bff
+tools_json_sha256=fdddd0f3287f2d3381d66667d83871416d89b5eb8fcc50c83e25839514571190
+
+# binary freshness
+56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf  /Users/failbr34k/.aster-bridge/bin/mcp
+56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf  /Users/failbr34k/.aster-workspace/aster-workspace-candidate-20261128/mcp-workspace-candidate-v3
+
+# loopback listeners
+COMMAND     PID      USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+ready-roo   873 failbr34k    4u  IPv4 0x1707afa3370ab113      0t0  TCP 127.0.0.1:8848 (LISTEN)
+mcp       35635 failbr34k    3u  IPv4 0x86eac1433a78ce71      0t0  TCP 127.0.0.1:9696 (LISTEN)
+
+# relevant launchd labels
+-	0	ca.zensoftware.aster-bridge-gateway-socket-guard
+-	0	ca.zensoftware.aster-bridge-log-rotate
+-	0	ca.zensoftware.aster-bridge.workspace-tunnel
+-	1	ca.zensoftware.ready-room-live-bridge
+-	78	ca.zensoftware.warhead.ready-room
+35633	0	ca.zensoftware.aster-bridge.mcp
+4439	0	ca.zensoftware.aster-bridge.tunnel
+49499	127	ca.zensoftware.aster-bridge.connector
+873	0	ca.zensoftware.ready-room-fabric
+885	0	ca.zensoftware.aster-bridge-gateway
+892	0	ca.zensoftware.aster.mac-agent
+
+# note
+P0 mutation freeze remains active until independent verification is accepted.

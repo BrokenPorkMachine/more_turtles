@@ -1,0 +1,70 @@
+# Connector RCA
+$ plutil -p ~/Library/LaunchAgents/ca.zensoftware.aster-bridge.connector.plist | grep ProgramArguments -A7
+  "ProgramArguments" => [
+    0 => "/Users/failbr34k/.aster-bridge/bin/aster-bridge-supervise"
+    1 => "connector"
+    2 => "/Users/failbr34k/.aster-bridge/bin/aster-bridge-connector"
+    3 => "--socket"
+    4 => "/Users/failbr34k/.aster-workspace/aster-bridge-runtime/connector.sock"
+  ]
+  "RunAtLoad" => true
+$ for path in ...; do test -e ...; done
+present /Users/failbr34k/.aster-bridge/bin/aster-bridge-supervise
+MISSING /Users/failbr34k/.aster-bridge/bin/aster-bridge-connector
+MISSING /Users/failbr34k/.config/aster-bridge/transport.json
+$ launchctl print gui/501/ca.zensoftware.aster-bridge.connector | grep ...
+	state = running
+	program = /Users/failbr34k/.aster-bridge/bin/aster-bridge-supervise
+	runs = 573
+	pid = 49119
+	last exit code = 127
+		state = active
+		state = active
+	job state = running
+
+# Warhead Ready Room RCA
+$ plutil -p ... | grep ...
+  "ProgramArguments" => [
+    0 => "/opt/homebrew/bin/node"
+    1 => "/Users/failbr34k/.local/opt/warhead-releases/3.4.0-rc.1/apps/ready-room/src/server.js"
+  ]
+  "RunAtLoad" => true
+--
+  "WorkingDirectory" => "/Users/failbr34k/.local/opt/warhead-releases/3.4.0-rc.1/apps/ready-room"
+}
+$ for path in ...; do test -e ...; done
+MISSING /Users/failbr34k/.local/opt/warhead-releases/3.4.0-rc.1/apps/ready-room
+MISSING /Users/failbr34k/.local/opt/warhead-releases/3.4.0-rc.1/apps/ready-room/src/server.js
+MISSING /Users/failbr34k/.local/state/warhead-ready-room-m013/ready-room.sqlite
+$ launchctl print ...
+	state = spawn scheduled
+	program = /opt/homebrew/bin/node
+	working directory = /Users/failbr34k/.local/opt/warhead-releases/3.4.0-rc.1/apps/ready-room
+	runs = 1731
+	last exit code = 78: EX_CONFIG
+		state = active
+		state = active
+	job state = spawn failed
+$ tail -20 stderr.log
+
+# Live Bridge RCA
+$ plutil -p ... | grep ...
+  "ProgramArguments" => [
+    0 => "/usr/bin/python3"
+    1 => "-u"
+    2 => "/Users/failbr34k/.aster-workspace/ready-room-live-bridge.py"
+  ]
+$ for path in ...; do test -e ...; done
+present /Users/failbr34k/.aster-workspace/ready-room-live-bridge.py
+MISSING /Users/failbr34k/.local/state/aster-bridge/ready-room-crew-credentials.json
+$ launchctl print ...
+	state = spawn scheduled
+	program = /usr/bin/python3
+	runs = 1713
+	last exit code = 1
+		state = active
+		state = active
+	job state = exited
+$ grep -m 2 credentials error
+    CRED=json.loads((STATE/'ready-room-crew-credentials.json').read_text())
+FileNotFoundError: [Errno 2] No such file or directory: '/Users/failbr34k/.local/state/aster-bridge/ready-room-crew-credentials.json'

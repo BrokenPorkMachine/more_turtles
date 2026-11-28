@@ -1,0 +1,15 @@
+✔ backend crash and reconnect replays the original identity without a second subprocess (66.519ms)
+✔ a lost acknowledgement is UNCERTAIN, never auto-retried, and requires explicit reconciliation (71.669584ms)
+✔ 100 rediscoveries of one block with changing DOM keys execute it once (4.435166ms)
+✔ an injected assistant result never makes the earlier command eligible again (0.830042ms)
+✔ a refresh during execution preserves identity and recovers the stored result exactly once (1.250083ms)
+✔ a simulated extension restart after completion returns the stored result without executing (1.133875ms)
+✔ simultaneous claims for one identity produce exactly one execution claim (0.246583ms)
+✔ reusing an idempotency key for different work is rejected without execution (0.084583ms)
+✔ emergency stop persists across restarts and blocks a pending command (0.501375ms)
+✔ identical command text issued twice as distinct authorized commands executes twice (1.221417ms)
+ℹ tests 357
+ℹ pass 355
+ℹ fail 0
+ℹ skipped 2
+Parallel smoke passed in 1156ms (sandbox daemon; smoke-a-32df7194, smoke-b-32df7194)

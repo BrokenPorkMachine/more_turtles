@@ -1,0 +1,10 @@
+list_devices_http=200
+[
+  {
+    "text": "{\"actor_id\":\"pilot:founder\",\"data\":[{\"device_id\":\"failbr34ks-Mac-mini.local\",\"last_seen\":\"2026-11-28T11:10:34.407283Z\",\"status\":{\"arch\":\"arm64\",\"hostname\":\"failbr34ks-Mac-mini.local\",\"mode\":\"owner-scoped; no network listener\",\"os\":\"darwin\",\"time_utc\":\"2026-11-28T11:10:34Z\",\"version\":\"0.4.0-dev\"}},{\"device_id\":\"hawkeye-spark\",\"last_seen\":\"2026-11-28T11:10:34.237545Z\",\"status\":{\"arch\":\"arm64\",\"hostname\":\"hawkeye-spark\",\"mode\":\"owner-scoped; no network listener\",\"os\":\"linux\",\"time_utc\":\"2026-11-28T11:10:34Z\",\"version\":\"0.4.0-dev\"}},{\"device_id\":\"pve\",\"last_seen\":\"2026-11-28T11:10:27.55373Z\",\"status\":{\"arch\":\"amd64\",\"hostname\":\"pve\",\"mode\":\"owner-scoped; no network listener\",\"os\":\"linux\",\"time_utc\":\"2026-11-28T11:10:28Z\",\"version\":\"0.4.0-dev\"}}],\"operation\":\"list_devices\"}",
+    "type": "text"
+  }
+]
+get_live_device_status_http=200
+{"actor_id":"pilot:founder","data":{"device_id":"failbr34ks-Mac-mini.local","last_seen":"2026-11-28T11:10:34.407283Z","status":{"arch":"arm64","hostname":"failbr34ks-Mac-mini.local","mode":"owner-scoped; no network listener","os":"darwin","time_utc":"2026-11-28T11:10:34Z","version":"0.4.0-dev"}},"operation":"get_live_device_status"}
+tool_description="Read the latest authoritative device status. Cached freshness is not connectivity. Read-only."

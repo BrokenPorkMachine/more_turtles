@@ -1,0 +1,29 @@
+# installed binary
+56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf  /Users/failbr34k/.aster-bridge/bin/mcp
+# matching candidate source
+56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf  /Users/failbr34k/.aster-workspace/aster-workspace-candidate-20261128/mcp-workspace-candidate-v3
+# stale release.json
+{
+  "schema_version": 1,
+  "version": "1.0.0",
+  "channel": "dev",
+  "components": [
+    "agent",
+    "asterbridge",
+    "bridgectl",
+    "gateway",
+    "mcp"
+  ],
+  "installed_at": "2026-11-25T01:56:01Z",
+  "bundle_sha256": "bfe10c966f3dde9c794fbb6718a97681adabe93c473f777329e8bb5c4e030e12",
+  "files": {
+    "agent": "5600e14e5a6614e32d6d6975ee9af77db64054a9759c894ed17dc349f5753add",
+    "asterbridge": "1ad0b0656822b7d2b7645027b9d60dbd1c523a82bef8bee9b070a101b02fbdec",
+    "bridgectl": "ea730b9bb31948584c4e9df6119f2999a34b98ab216f49382e3276629dadd0cf",
+    "gateway": "7cc87d097f693ebe484392d37ff2d95675e88755f21a6882fac6a39aeaaef8cc",
+    "mcp": "f3d418109105d7ff688d86e55492f511601b0b14125998a0610edf11c63648e9"
+  }
+}
+# listener child
+COMMAND   PID      USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+mcp     35635 failbr34k    3u  IPv4 0x86eac1433a78ce71      0t0  TCP 127.0.0.1:9696 (LISTEN)

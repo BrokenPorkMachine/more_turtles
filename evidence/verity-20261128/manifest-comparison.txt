@@ -1,0 +1,13 @@
+live_count=23
+live_names_sha256=b9b36ba271892bcc9b30ae110dafcde6109a1e1007961549abbfcccb18da0bff
+live_names=["control_service","get_agent_presence","get_live_device_status","get_task","get_task_events","get_task_result","list_agents","list_devices","list_missions","list_tasks","read_file","remove_file","run_diagnostic","system_info","workspace_files","workspace_list","workspace_output","workspace_patch","workspace_read","workspace_start","workspace_status","workspace_stop","write_file"]
+stale_client_count=12
+stale_client_names_sha256=eb1c3b6b2712e8d14102f47e8a2397443d25d000c415718159a5d4150c47ce18
+stale_client_artifact=/Users/failbr34k/.turtles-agent/checkpoints/mx0a80nv-35988dc5/aster-plugin-fix.tWpAtq/aster-bridge-web/tools.json
+stale_client_artifact_sha256=4d2b1890afdcbdd744cc47b95d8095d6ad686bbfb3bd3196dc057d072182d93e
+stale_client_names=["control_service","get_agent_presence","get_live_device_status","get_task","get_task_events","get_task_result","list_agents","list_devices","list_missions","list_tasks","remove_file","write_file"]
+missing_from_stale=["read_file","run_diagnostic","system_info","workspace_files","workspace_list","workspace_output","workspace_patch","workspace_read","workspace_start","workspace_status","workspace_stop"]
+extra_in_stale=[]
+56779ebb73017b802d702aa65162042dd8a3041107f98d87054eed36a90df1cf  /Users/failbr34k/.aster-bridge/bin/mcp
+COMMAND   PID      USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+mcp     35635 failbr34k    3u  IPv4 0x86eac1433a78ce71      0t0  TCP 127.0.0.1:9696 (LISTEN)

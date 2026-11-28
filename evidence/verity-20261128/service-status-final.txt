@@ -1,0 +1,109 @@
+# final post-change service status 2026-11-28T11:10:07Z
+# launchctl list | grep ...
+-	0	ca.zensoftware.aster-bridge-gateway-socket-guard
+-	0	ca.zensoftware.aster-bridge-log-rotate
+-	0	ca.zensoftware.aster-bridge.workspace-tunnel
+-	1	ca.zensoftware.ready-room-live-bridge
+-	78	ca.zensoftware.warhead.ready-room
+35633	0	ca.zensoftware.aster-bridge.mcp
+4439	0	ca.zensoftware.aster-bridge.tunnel
+49119	127	ca.zensoftware.aster-bridge.connector
+873	0	ca.zensoftware.ready-room-fabric
+885	0	ca.zensoftware.aster-bridge-gateway
+892	0	ca.zensoftware.aster.mac-agent
+
+# ca.zensoftware.aster-bridge.mcp
+	state = running
+	program = /Users/failbr34k/.aster-bridge/bin/aster-bridge-supervise
+	runs = 1
+	pid = 35633
+	last exit code = (never exited)
+		state = active
+		state = active
+
+# ca.zensoftware.aster-bridge.tunnel
+	state = running
+	program = /opt/homebrew/bin/tunnel-client
+	working directory = /Users/failbr34k
+	runs = 4
+	pid = 4439
+	last exit code = 0
+		state = active
+		state = active
+	job state = running
+
+# ca.zensoftware.ready-room-fabric
+	state = running
+	program = /Users/failbr34k/.aster-bridge/bin/ready-room-fabric
+	runs = 1
+	pid = 873
+	last exit code = (never exited)
+		state = active
+		state = active
+	job state = running
+
+# ca.zensoftware.aster-bridge-gateway
+	state = running
+	program = /Users/failbr34k/.aster-workspace/aster-bridge/dist/aster-bridge-gateway
+	runs = 1
+	pid = 885
+	last exit code = (never exited)
+		state = active
+		state = active
+	job state = running
+
+# ca.zensoftware.aster.mac-agent
+	state = running
+	program = /bin/bash
+	runs = 1
+	pid = 892
+	last exit code = (never exited)
+		state = active
+		state = active
+	job state = running
+
+# com.turtles.daemon
+	state = running
+	program = /opt/homebrew/bin/node
+	working directory = /Users/failbr34k/.local/share/turtles/agent/0.3.1
+	runs = 1
+	pid = 856
+	last exit code = (never exited)
+		state = active
+		state = active
+	job state = running
+
+# ca.zensoftware.aster-bridge.connector
+	state = running
+	program = /Users/failbr34k/.aster-bridge/bin/aster-bridge-supervise
+	runs = 573
+	pid = 49119
+	last exit code = 127
+		state = active
+		state = active
+	job state = running
+
+# ca.zensoftware.warhead.ready-room
+	state = spawn scheduled
+	program = /opt/homebrew/bin/node
+	working directory = /Users/failbr34k/.local/opt/warhead-releases/3.4.0-rc.1/apps/ready-room
+	runs = 1732
+	last exit code = 78: EX_CONFIG
+		state = active
+		state = active
+	job state = spawn failed
+
+# ca.zensoftware.ready-room-live-bridge
+	state = spawn scheduled
+	program = /usr/bin/python3
+	working directory = /Users/failbr34k/.aster-workspace
+	runs = 1715
+	last exit code = 1
+		state = active
+		state = active
+	job state = exited
+
+# loopback listeners
+COMMAND     PID      USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+ready-roo   873 failbr34k    4u  IPv4 0x1707afa3370ab113      0t0  TCP 127.0.0.1:8848 (LISTEN)
+mcp       35635 failbr34k    3u  IPv4 0x86eac1433a78ce71      0t0  TCP 127.0.0.1:9696 (LISTEN)
