@@ -1,9 +1,14 @@
-# runtime version verification 2026-11-28T11:22:51Z
+# runtime version verification 2026-11-28T11:46:29.416Z
 $ ps -p 856 -o pid,ppid,command
   PID  PPID COMMAND
   856     1 /opt/homebrew/bin/node /Users/failbr34k/.local/share/turtles/agent/0.3.1/daemon/src/cli.js
 $ cat installed runtime manifest
-{"name":"turtles-terminal-agent-runtime","version":"0.3.1"}
+{
+  "name": "turtles-terminal-agent-runtime",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module"
+}
 $ installed vs baseline vs fixed hashes
 # package.json
 installed  0a2b68f511f3f77ffb2188e76a510a80b71015144a75c3a1c92367cf743295b3
@@ -12,7 +17,7 @@ fixed      76e6b1c9c5fd65153426a4d64d029081310bc5c77023c7d5e3e55fdb04b6d093
 # daemon/src/server.js
 installed  edcc06f9424fda7f0708a7e06f811045ffe632d742e2a3255e34540b348b8bba
 baseline   4b62b75d006a47a0b45d49be97aa495495be1cd1d5d5bb194a18cb22bc680414
-fixed      a7bfda48c7f660b7602bd4b0b632a99a6c2d9a77e4a4ecd8555841fff583e611
+fixed      80e82dafe9492cf1a52fbfd0d714eb27e95104a4ec16e212c6e4216e9a104a0e
 # daemon/src/idempotency.js
 installed  4bfddc2ebf41542db275d13927a16fe778006baf985453db5666fd6f5a05a532
 baseline   207512c3207985da6ace28e945b6596851b955a0ae94c714c62175c3e9ec316d
@@ -20,7 +25,7 @@ fixed      7cb24f9b3249c00abf26497f830f0fe535c430fd7e47fa7d05be954f1952a6c7
 # daemon/src/config.js
 installed  f5f5edfa2b5d784cbd9384d1cc78b50d87ea62a2a7ff5237a28f4f534dd1b755
 baseline   4c95243bf91b6e57edab46945ce49f902fdb271202a88d536dbbeaccd9da5257
-fixed      c0aa3a06656dc0fd916f2023ee8cb86090837a693d4ad129bad99de2af965257
+fixed      45dd57312cbcfd4e72e047526df66465da3de2843411db8854eb2914278fe992
 # daemon/src/executor.js
 installed  725d19ba2f8284d9f8b0dd06fa4d95c7f6c1b60e578215d9a635b78735648b46
 baseline   725d19ba2f8284d9f8b0dd06fa4d95c7f6c1b60e578215d9a635b78735648b46
@@ -28,16 +33,15 @@ fixed      725d19ba2f8284d9f8b0dd06fa4d95c7f6c1b60e578215d9a635b78735648b46
 # daemon/src/execution-ledger.js
 installed  MISSING
 baseline   MISSING
-fixed      c3074938f7fa197f03050fe60d51978947248330c2b5ca8e7b6983c030d04e11
+fixed      bfd6c855c81127942453e91ef129bc2c2d9529323b4e41263285ef93a8b24d85
 $ source versions
-package.json:  "name": "turtles-chatgpt-terminal-agent",
-package.json:  "version": "0.3.1",
-extension/manifest.json:  "name": "Turtles — Local Terminal Agent Bridge",
-extension/manifest.json:  "version": "0.3.1",
-$ repo commits
-c107e6ae698bea41a4a2228c2bde42b496d0b541
+package.json:  "name": "turtles-chatgpt-terminal-agent"
+package.json:  "version": "0.3.1"
+extension/manifest.json:  "name": "Turtles — Local Terminal Agent Bridge"
+extension/manifest.json:  "version": "0.3.1"
+$ repo commits at source commit
+a5f3e08 Close abrupt-failure reconciliation gaps and complete acceptance evidence
 c107e6a Add Verity verification evidence package
 29a8b38 Harden command execution identity and reconciliation
-8dd5015 Complete reliability hardening and session activity UI
 $ installed extension profile manifests
 No browser extension manifest was discoverable in accessible Application Support paths; Chrome Preferences is TCC-protected (Operation not permitted).

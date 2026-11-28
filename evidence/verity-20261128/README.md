@@ -3,7 +3,7 @@
 ## Submission status
 
 - **P0 mutation freeze remains in effect for Turtles runtime replacement.** No browser command replay, unattended mutation, service unload/disable, binary reinstall, auth change, or production destructive test was performed.
-- Source and regression tests are committed at `PENDING-FINAL-COMMIT`.
+- Source and regression tests are committed at `a5f3e0874b8c81ec043388fa49db6ef58165092b`.
 - Baseline commit is `8dd501585305f0efe6d6adfe994829ca54d3a5b1`.
 - One approved targeted change was made outside the repo: the tunnel MCP wrapper gained the existing owner-only workspace socket and only `ca.zensoftware.aster-bridge.tunnel` was restarted. The MCP binary was not rebuilt or reinstalled.
 - This package is submitted for independent verification; do not lift the Turtles runtime freeze until the checklist below is independently reproduced and accepted.
@@ -69,9 +69,9 @@ The authenticated local listener on `127.0.0.1:9696` publishes **23 tools**. Una
 | --- | --- |
 | `8dd501585305f0efe6d6adfe994829ca54d3a5b1` | Baseline: `Complete reliability hardening and session activity UI` |
 | `29a8b38e610b8d878282c7cd24df0951fb9c9d27` | Fix: `Harden command execution identity and reconciliation` |
-| `PENDING-FINAL-COMMIT` | Abrupt-failure reconciliation guards, real fault-injection regressions, and completed tunnel/workspace evidence |
+| `a5f3e0874b8c81ec043388fa49db6ef58165092b` | Abrupt-failure reconciliation guards, real fault-injection regressions, and completed tunnel/workspace evidence |
 
-Cumulative source diff from baseline: `PENDING-DIFF-STAT`.
+Source+tests diff at `a5f3e0874b8c81ec043388fa49db6ef58165092b`: `48 files changed, 4518 insertions(+), 189 deletions(-)`.
 
 Key changed files:
 
@@ -163,12 +163,12 @@ Broken services remained in their pre-existing broken state; no repair was attem
 - **Turtles deployment performed:** source and tests only. The installed Turtles runtime was not replaced; automatic execution remains disabled at the runtime boundary pending independent acceptance.
 - **Tunnel deployment performed:** with explicit owner approval, `/Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp` was replaced using `install -m 700` to add only `--workspace-socket /Users/failbr34k/.aster-bridge/workspace-ipc/runner.sock`. Only `ca.zensoftware.aster-bridge.tunnel` was restarted. No YAML/plist, auth material, or MCP binary changed.
 - **Tunnel rollback:** restore the pre-change wrapper from `/Users/failbr34k/.aster-bridge/config-rollback/20261128T1125Z-tunnel-mcp-workspace/`, verify SHA-256 `54b239338a392634c1abc5966a9da47f255e47de5043fe0193db9cd5d6f05ba7`, then restart only the tunnel label with owner approval.
-- **Source rollback:** revert `PENDING-FINAL-COMMIT` and `29a8b38e610b8d878282c7cd24df0951fb9c9d27` in that order, then rerun `npm run check`.
+- **Source rollback:** revert `a5f3e0874b8c81ec043388fa49db6ef58165092b` and `29a8b38e610b8d878282c7cd24df0951fb9c9d27` in that order, then rerun `npm run check`.
 - Do not roll back by reinstalling the MCP binary from stale `release.json`.
 
 ## Independent verification checklist
 
-1. `git rev-parse HEAD` → `PENDING-FINAL-COMMIT`
+1. `git rev-parse HEAD` → the current evidence-package commit; source and tests are at `a5f3e0874b8c81ec043388fa49db6ef58165092b`
 2. `git log --oneline 8dd5015..HEAD` → the fix commit and the abrupt-failure/evidence commit
 3. `npm run check` → 364 tests, 0 fail, 2 skipped, smoke pass
 4. Compare `mandatory-regression-output.txt` with the 16 cases above
