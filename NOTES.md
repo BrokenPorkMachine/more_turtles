@@ -82,3 +82,12 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 - Token: read from the child's temp config after readiness, never passed in argv.
 - Tooling gotcha: the Turtles bridge redacts secret-looking assignments in command output, so cli.js and config.js display [REDACTED] where token assignments are. The files are intact (syntax check and tests pass). Never paste displayed lines back into a file; edit with patches or fresh content.
 - Safety proof: live config mtime and size, and live launchd PID, compared before and after.
+
+## 2026-11-27 - Step 1 done: self-contained smoke test (a12be4f)
+
+- Worked: default mode now spawns the real daemon/src/cli.js inside a temp sandbox (HOME, USERPROFILE, TURTLES_CONFIG_PATH, workspace, audit log and checkpoint dir all inside it) on a probed free port. --live keeps the old behaviour against a running daemon. Two runs passed in about 1.1s each. Live config mtime and size, launchd PID 855 and live /health were identical before and after, and no processes or temp dirs were left behind.
+- Why it is safe: config resolution only reaches outside the sandbox through TURTLES_CONFIG_PATH and os.homedir(), and both are redirected. The child's stdout is ignored because cli.js prints the pairing credential there. The credential is read from the sandbox's own config after readiness and never put in argv.
+- Details that mattered: free-port probe with 3 retries for the race between probe and bind; the delay script lives inside the sandbox workspace so workspace confinement cannot interfere; SIGTERM then SIGKILL after 5s, and temp root removal, both in finally.
+- Process lesson: the first attempt to record fingerprints was lost (the bridge never returned its result). Recovery that worked: inspect state before repeating, write notes only if absent, write fingerprints only if the file does not exist yet.
+- Oddity: the quote helper builds quote characters from char codes. Reason: the file was written through a heredoc inside JSON inside a bridge command, where escape sequences get mangled. Revisit once files are edited with patches.
+- Negative test: --live with a missing config path exited 1 (expected non-zero) without contacting any daemon.
