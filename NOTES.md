@@ -101,3 +101,10 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 - Did not work: judging the newest version by tailing npm view time output. The keys are not date-ordered (the tail for @eslint/js showed 9.39.x although 10.0.1 is latest). Replaced by /private/tmp/mt-pick-versions.mjs, which filters by date, stability and major.
 - Open: typescript 7.0.2 is newer than my knowledge. Check what it ships (dependencies, optionalDependencies, size) before relying on it; fall back to the newest 6.x if it looks wrong.
 - Decision: type against @types/node 20.x, the oldest supported Node, so the checker flags APIs missing on Node 20.
+
+## 2026-11-27 - Correction: the version helper had a parsing bug
+
+- Symptom: mt-pick-versions.mjs reported no stable version old enough for every package. Impossible: eslint 10.15.0 dates from 2026-11-13, before the 14-day cutoff.
+- Cause: npm 12 prints the time field as a JSON array wrapping the object, so Object.entries saw index keys instead of version numbers. The earlier raw output had shown a closing bracket after the object and I did not catch it.
+- Withdrawn: my earlier claim that the keys are not date-ordered. The odd tails were most likely the same array shape.
+- Fix: merge array elements into one object, and print how many stable versions were parsed so that a parse failure can no longer look like a filter result. Lesson: when every item gets the same negative result, suspect the tool before the data.
