@@ -1,0 +1,85 @@
+# Turtles runtime deployment 20261128T115147Z
+## preflight
+date_utc=2026-11-28T11:51:56.907Z
+launchctl={
+	"StandardOutPath" = "/Users/failbr34k/.turtles-agent/daemon.log";
+	"LimitLoadToSessionType" = "Aqua";
+	"StandardErrorPath" = "/Users/failbr34k/.turtles-agent/daemon-error.log";
+	"Label" = "com.turtles.daemon";
+	"OnDemand" = false;
+	"LastExitStatus" = 0;
+	"PID" = 856;
+	"Program" = "/opt/homebrew/bin/node";
+	"ProgramArguments" = (
+		"/opt/homebrew/bin/node";
+		"/Users/failbr34k/.local/share/turtles/agent/0.3.1/daemon/src/cli.js";
+	);
+};
+process=PID  PPID COMMAND
+  856     1 /opt/homebrew/bin/node /Users/failbr34k/.local/share/turtles/agent/0.3.1/daemon/src/cli.js
+0a2b68f511f3f77ffb2188e76a510a80b71015144a75c3a1c92367cf743295b3  package.json
+edcc06f9424fda7f0708a7e06f811045ffe632d742e2a3255e34540b348b8bba  daemon/src/server.js
+f5f5edfa2b5d784cbd9384d1cc78b50d87ea62a2a7ff5237a28f4f534dd1b755  daemon/src/config.js
+4bfddc2ebf41542db275d13927a16fe778006baf985453db5666fd6f5a05a532  daemon/src/idempotency.js
+MISSING  daemon/src/execution-ledger.js
+status_busy=false
+active_run=none
+ledger_health=undefined
+audit_lines=1089
+audit_last_type=exec
+
+## deployment
+applied_source_commit=a5f3e0874b8c81ec043388fa49db6ef58165092b
+rollback_copy=/Users/failbr34k/.local/state/turtles-deploy/rollback/20261128T115147Z/0.3.1 (17 files)
+swapped_previous_runtime=/Users/failbr34k/.local/share/turtles/agent/0.3.1.pre-a5f3e08-20261128T115147Z
+launchctl_after_restart_pid=58868
+installed_hashes_after_restart:
+  76e6b1c9c5fd65153426a4d64d029081310bc5c77023c7d5e3e55fdb04b6d093  package.json
+  80e82dafe9492cf1a52fbfd0d714eb27e95104a4ec16e212c6e4216e9a104a0e  daemon/src/server.js
+  45dd57312cbcfd4e72e047526df66465da3de2843411db8854eb2914278fe992  daemon/src/config.js
+  7cb24f9b3249c00abf26497f830f0fe535c430fd7e47fa7d05be954f1952a6c7  daemon/src/idempotency.js
+  725d19ba2f8284d9f8b0dd06fa4d95c7f6c1b60e578215d9a635b78735648b46  daemon/src/executor.js
+  bfd6c855c81127942453e91ef129bc2c2d9529323b4e41263285ef93a8b24d85  daemon/src/execution-ledger.js
+previous_runtime_still_on_disk=true
+config_token_unchanged=true
+
+## automatic-execution posture
+The daemon exposes no autonomous loop or auto-exec config; it executes only authenticated /api/exec requests.
+Extension mode and turtlesEmergencyStop live in browser chrome.storage, are TCC-protected, and were not modified by this deployment.
+No chat-DOM-driven execution path was activated; no extension settings or browser profile were changed.
+
+## supervised checks 2026-11-28T11:54:12.024Z session=deployment-supervised-f2cf90ba
+unauthenticated_status_http=401
+unauthenticated_status_error=Unauthorized: invalid or missing bearer token
+read_only_http=200
+read_only_status=completed
+read_only_exit_code=0
+read_only_stdout="runtime-readonly-ok"
+outside_workspace_http=200
+outside_workspace_status=confirmation_required
+outside_workspace_rule=outside-workspace
+outside_workspace_effect_count=0
+confirmation_gate_http=200
+confirmation_gate_status=confirmation_required
+confirmation_gate_rule=macos-automation
+mutation_http=200
+mutation_status=completed
+mutation_exit_code=0
+mutation_effect_count=1
+mutation_run_id=2e4eac69-4fb2-406a-950f-1e714daf5246
+replay_http=200
+replay_status=completed
+replay_idempotency_replay=true
+replay_same_run_id=true
+replay_effect_count=1
+audit_delta=2
+audit_types=exec,completed_result_replayed
+final_status_http=200
+final_busy=false
+final_active_run=none
+final_audit_failures=0
+final_result_store_failures=0
+final_ledger_failures=0
+ledger_file_exists=true
+ledger_entries=12
+ledger_statuses=completed,completed,completed,completed,completed,completed,completed,completed,completed,completed,completed,completed

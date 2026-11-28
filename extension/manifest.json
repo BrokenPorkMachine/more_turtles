@@ -63,7 +63,8 @@
         "shared/envelope.js",
         "shared/queue.js",
         "shared/adapters.js",
-        "shared/approval.js"
+        "shared/approval.js",
+        "shared/execution-ledger.js"
       ],
       "matches": [
         "https://chatgpt.com/*",

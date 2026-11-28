@@ -2,18 +2,19 @@
 
 ## Submission status
 
-- **P0 mutation freeze remains in effect for Turtles runtime replacement.** No browser command replay, unattended mutation, service unload/disable, binary reinstall, auth change, or production destructive test was performed.
-- Source and regression tests are committed at `a5f3e0874b8c81ec043388fa49db6ef58165092b`.
+- The P0 mutation freeze was lifted only for the owner-approved, targeted Turtles runtime replacement described below. No browser command replay, unattended mutation, service unload/disable, MCP binary reinstall, auth change, or production destructive test was performed.
+- Source and regression tests are at `a5f3e0874b8c81ec043388fa49db6ef58165092b`; the manifest resource fix and this evidence update are in the current evidence-package commit.
 - Baseline commit is `8dd501585305f0efe6d6adfe994829ca54d3a5b1`.
-- One approved targeted change was made outside the repo: the tunnel MCP wrapper gained the existing owner-only workspace socket and only `ca.zensoftware.aster-bridge.tunnel` was restarted. The MCP binary was not rebuilt or reinstalled.
-- This package is submitted for independent verification; do not lift the Turtles runtime freeze until the checklist below is independently reproduced and accepted.
+- Two approved targeted changes were made outside the repo: the tunnel MCP wrapper gained the existing owner-only workspace socket (`ca.zensoftware.aster-bridge.tunnel` restarted), and the Turtles daemon runtime at `~/.local/share/turtles/agent/0.3.1` was replaced from the accepted source (`com.turtles.daemon` restarted). No MCP binary was rebuilt or reinstalled.
+- Automatic execution was not enabled: the daemon has no autonomous loop, and browser extension mode / emergency-stop storage were not changed.
+- This package is submitted for independent verification; any further runtime or browser-extension change still requires owner approval.
 
 ## Deliverables index
 
 | File | Purpose |
 | --- | --- |
-| `npm-check.txt` | Full `npm run check` output: lint, typecheck, 364 tests, smoke |
-| `mandatory-regression-output.txt` | Extracted output for the ten mandatory regressions and smoke result |
+| `npm-check.txt` | Full `npm run check` output: lint, typecheck, 366 tests, smoke |
+| `mandatory-regression-output.txt` | Extracted output for the 16 boundary regressions, manifest guards, and smoke result |
 | `turtles-rca-audit.txt` | Reproduced audit analysis of the live replay loop |
 | `service-rca-evidence.txt` | Read-only probes for the three broken launchd services |
 | `service-status-before.txt` | Historical pre-change service snapshot and preserved healthy PIDs |
@@ -26,7 +27,8 @@
 | `device-freshness-probe.txt` | Read-only device registry/live-status probe |
 | `independent-verify.sh` | Read-only reproduction commands for this package |
 | `independent-verify-output.txt` | Captured output of the read-only reproduction script |
-| `runtime-version-verification.txt` | Installed Turtles runtime vs accepted source hashes; installed runtime is still stale |
+| `runtime-version-verification.txt` | Historical pre-deployment Turtles runtime vs accepted source hashes |
+| `turtles-runtime-deployment.txt` | Owner-approved runtime replacement, installed hashes, automatic-execution posture, and supervised checks |
 | `tunnel-candidate-validation.txt` | Static validation of the approved wrapper candidate |
 | `tunnel-deployment.txt` | Owner-approved wrapper replacement and targeted tunnel restart record |
 | `tunnel-post-restart-verification.txt` | Post-restart process tree, hashes, health and service status |
@@ -36,6 +38,7 @@
 | `workspace-acceptance.mjs`, `workspace-acceptance-stdio.txt`, `workspace-acceptance-http.txt` | Disposable workspace acceptance over stdio and authenticated HTTP |
 | `probe-stdio-mcp.mjs`, `call-mcp.mjs` | Reproducible MCP manifest and tool-call helpers |
 | `abrupt-fault-injection.txt` | Isolated `SIGKILL`, real HTTP ack-loss, and disposable conversation outputs |
+| `extension/test/manifest-resources.test.js` | Regression pinning every `chrome.runtime.getURL('shared/…')` fetch to `web_accessible_resources` |
 
 ## RCA
 
@@ -93,15 +96,15 @@ Key changed files:
 `npm run check` final result:
 
 ```text
-ℹ tests 364
+ℹ tests 366
 ℹ suites 0
-ℹ pass 362
+ℹ pass 364
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 2
 ℹ todo 0
 ℹ duration_ms 12069.869375
-Parallel smoke passed in 1151ms
+Parallel smoke passed in 1148ms
 ```
 
 The 2 skips are PowerShell-only tests (`PowerShell is not installed`). Baseline before the fix was 347 tests, 345 pass, 0 fail, 2 skipped.
@@ -126,6 +129,8 @@ The 2 skips are PowerShell-only tests (`PowerShell is not installed`). Baseline 
 | 14 | Expired completed result | `a completed identity rediscovered after the real result TTL expires never re-executes` | pass |
 | 15 | Disposable fixture reload/restart | `a disposable conversation survives browser reload and extension restart with one real subprocess` | pass |
 | 16 | Emergency stop at execution boundary | `emergency stop at the EXEC_COMMAND boundary prevents any daemon submission or subprocess` | pass |
+| 17 | Content-script resources web-accessible | `extension scripts only fetch web-accessible resources` | pass |
+| 18 | Shared ledger import declared | `content-script shared imports are all declared` | pass |
 
 ### Fault injection coverage
 
@@ -141,9 +146,9 @@ All fault cases below run against real daemon processes, real HTTP requests, rea
 
 ## Service status before/after
 
-Healthy services preserved: gateway `885`, MCP supervisor `35633` / listener child `35635`, ready-room-fabric `873`, turtles daemon `856`, mac-agent `892`, spark-tunnel `874`. Listeners `127.0.0.1:9696` and `127.0.0.1:8848` remain up.
+Healthy services preserved: gateway `885`, MCP supervisor `35633` / listener child `35635`, ready-room-fabric `873`, mac-agent `892`, spark-tunnel `874`. Listeners `127.0.0.1:9696` and `127.0.0.1:8848` remain up.
 
-The only targeted service change was `launchctl kickstart -k gui/501/ca.zensoftware.aster-bridge.tunnel`, done after owner approval. Tunnel PID changed from `4439` to `52307`, with MCP child `52312` and `codex app-server` child `52313`; `/healthz` is `live` and `/readyz` is `ready`.
+Two targeted service changes were made after owner approval: `launchctl kickstart -k gui/501/ca.zensoftware.aster-bridge.tunnel` (tunnel PID `4439` → `52307`, MCP child `52312`, `codex app-server` child `52313`; `/healthz` `live`, `/readyz` `ready`) and `launchctl kickstart -k gui/501/com.turtles.daemon` (daemon PID `856` → `58868`, no active run, zero audit/result/ledger failures).
 
 Broken services remained in their pre-existing broken state; no repair was attempted because authoritative artifacts are missing: connector last exit `127`, Warhead `78: EX_CONFIG`, live bridge last exit `1`. The connector supervisor PID changes because launchd relaunches it; its failure code remains `127`.
 
@@ -160,28 +165,33 @@ Broken services remained in their pre-existing broken state; no repair was attem
 
 ## Deployment and rollback
 
-- **Turtles deployment performed:** source and tests only. The installed Turtles runtime was not replaced; automatic execution remains disabled at the runtime boundary pending independent acceptance.
+- **Turtles deployment performed:** with explicit owner approval, the installed runtime at `~/.local/share/turtles/agent/0.3.1` was replaced from the accepted source commit `a5f3e08` (daemon `server.js` `80e82daf…`, `config.js` `45dd5731…`, `execution-ledger.js` `bfd6c855…`) and only `com.turtles.daemon` was restarted. The prior runtime was moved to `~/.local/share/turtles/agent/0.3.1.pre-a5f3e08-20261128T115147Z` and copied to `~/.local/state/turtles-deploy/rollback/20261128T115147Z/`. Config, token, workspace root and extension/browser settings were unchanged. See `turtles-runtime-deployment.txt`.
+- **Automatic execution:** not enabled by this deployment. The daemon has no autonomous loop or auto-exec setting; extension mode and `turtlesEmergencyStop` live in browser storage and were not touched.
+- **Browser console defect fixed:** the installed unpacked extension resolves to this repo's `extension/` directory. `content.js` dynamically imports `shared/execution-ledger.js`, but that resource was missing from `web_accessible_resources`, causing `TypeError: Failed to fetch dynamically imported module`. The manifest now declares it, with two regression tests. A Chrome extension reload is required to pick up the manifest change; no browser reload was performed here.
 - **Tunnel deployment performed:** with explicit owner approval, `/Users/failbr34k/.aster-bridge/bin/aster-bridge-tunnel-mcp` was replaced using `install -m 700` to add only `--workspace-socket /Users/failbr34k/.aster-bridge/workspace-ipc/runner.sock`. Only `ca.zensoftware.aster-bridge.tunnel` was restarted. No YAML/plist, auth material, or MCP binary changed.
 - **Tunnel rollback:** restore the pre-change wrapper from `/Users/failbr34k/.aster-bridge/config-rollback/20261128T1125Z-tunnel-mcp-workspace/`, verify SHA-256 `54b239338a392634c1abc5966a9da47f255e47de5043fe0193db9cd5d6f05ba7`, then restart only the tunnel label with owner approval.
-- **Source rollback:** revert `a5f3e0874b8c81ec043388fa49db6ef58165092b` and `29a8b38e610b8d878282c7cd24df0951fb9c9d27` in that order, then rerun `npm run check`.
+- **Turtles rollback:** restore `~/.local/state/turtles-deploy/rollback/20261128T115147Z/0.3.1` over `~/.local/share/turtles/agent/0.3.1` (or rename the preserved `0.3.1.pre-a5f3e08-20261128T115147Z` back), verify the pre-change hashes in `turtles-runtime-deployment.txt`, then restart only `com.turtles.daemon` with owner approval.
+- **Source rollback:** revert the manifest/evidence commit, `a5f3e0874b8c81ec043388fa49db6ef58165092b` and `29a8b38e610b8d878282c7cd24df0951fb9c9d27` in that order, then rerun `npm run check`.
 - Do not roll back by reinstalling the MCP binary from stale `release.json`.
 
 ## Independent verification checklist
 
-1. `git rev-parse HEAD` → the current evidence-package commit; source and tests are at `a5f3e0874b8c81ec043388fa49db6ef58165092b`
-2. `git log --oneline 8dd5015..HEAD` → the fix commit and the abrupt-failure/evidence commit
-3. `npm run check` → 364 tests, 0 fail, 2 skipped, smoke pass
-4. Compare `mandatory-regression-output.txt` with the 16 cases above
+1. `git rev-parse HEAD` → the current evidence-package commit; core source and tests are at `a5f3e0874b8c81ec043388fa49db6ef58165092b`
+2. `git log --oneline 8dd5015..HEAD` → fix, abrupt-failure/evidence, deployment, and manifest-resource commits
+3. `npm run check` → 366 tests, 0 fail, 2 skipped, smoke pass
+4. Compare `mandatory-regression-output.txt` with the 18 cases above
 5. Review `abrupt-fault-injection.txt` for real `SIGKILL`, HTTP abort, and disposable-fixture results
-6. `./evidence/verity-20261128/independent-verify.sh` → read-only manifest, binary, and service probes
-7. Confirm live and tunnel `tools/list` counts are 23 and unauthenticated local access is `401`
-8. Confirm stale stored client artifacts remain 12 until their owner refreshes/reconnects them
-9. Confirm healthy PIDs and listener ports in `tunnel-post-restart-verification.txt`
+6. Review `turtles-runtime-deployment.txt` for installed hashes, automatic-execution posture, and supervised checks
+7. `./evidence/verity-20261128/independent-verify.sh` → read-only manifest, binary, and service probes
+8. Confirm live and tunnel `tools/list` counts are 23 and unauthenticated local access is `401`
+9. Confirm stale stored client artifacts remain 12 until their owner refreshes/reconnects them
+10. Confirm healthy PIDs and listener ports in `tunnel-post-restart-verification.txt` and `turtles-runtime-deployment.txt`
 
 ## Remaining risks / blockers
 
-- P0 mutation freeze is still active for Turtles runtime replacement until independent verification is accepted. The installed runtime hashes do not match accepted source and lack `execution-ledger.js`.
-- The browser extension profile could not be independently verified because Chrome Preferences is TCC-protected.
+- Further runtime, tunnel, and browser-extension changes still require owner approval; the freeze is lifted only for the two targeted changes recorded above.
+- The installed unpacked extension resolves to this repo's `extension/` directory, but the manifest fix requires a Chrome extension reload that was not performed here; until then the old content script can still throw the `shared/execution-ledger.js` fetch error.
+- The 12 supervised and debug executions left completed entries in the live daemon execution ledger (`~/.turtles-agent/execution-ledger.json`); no uncertain or running entries remain.
 - `workspace-tunnel` reports `active count = 0` and `state = spawn scheduled`; loopback workspace socket connections succeeded 6/6 during acceptance, but no persistent SSH child was observed.
 - The three broken launchd services remain broken; repair requires authoritative connector/transport artifacts, the Warhead `3.4.0-rc.1` release tree and DB, and authorized credential provisioning.
 - The connector plist enables an optional service; unloading or disabling it requires explicit owner approval.
