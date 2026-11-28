@@ -115,3 +115,9 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 - Chose typescript 6.0.3 over 7.0.2. Why: 7.x is a native port that pulls about ten platform-specific binary packages as optional dependencies, so more code to trust, and I have no experience with it; 6.0.3 has zero dependencies. Revisit 7 later if checking speed matters (it does not at about 11k lines).
 - Install method: npm install --save-dev --save-exact --ignore-scripts --before=2026-11-14. Why: --before applies to transitive dependencies too, which the 14-day rule on direct pins alone would not cover; --ignore-scripts stops any package from running install scripts; exact pins plus a committed lockfile make CI reproducible.
 - Checks after install: npm audit signatures, then the existing suites (daemon, extension, installer behind launchctl/systemctl stubs). Reason: a hygiene test might scan the tree, and node_modules could slow or break it.
+
+## 2026-11-27 - Dev tooling installed (70bde20)
+
+- Worked: npm install --save-dev --save-exact --ignore-scripts --before=2026-11-14 added 85 packages (6 direct, 79 transitive), found 0 vulnerabilities, npm audit signatures verified all 85 registry signatures (17 with attestations), and package-lock.json is committed.
+- After install the suites still pass: daemon 184/184, extension 64/64, installer 10 pass + 2 skipped (PowerShell). The launchctl/systemctl stub log stayed empty.
+- Next: measure the baseline for ESLint and TypeScript checkJs before making either a hard gate. Rule: do not commit a gate that fails on day one; first read what it reports, separate real problems from config noise, then fix or scope.
