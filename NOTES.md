@@ -65,3 +65,20 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 ### Baseline summary
 - daemon 184/184, extension 64/64, install 10/10 (+2 skipped), 5x flake loop green, syntax clean, no real TODO markers.
 - Verdict: safe to start changing code. Improvement order: (1) self-contained smoke test, (2) coverage for adapters.js, mcp.js, ws.js, (3) pin the no-retry-on-unconfirmed behaviour, (4) bare-JSON command parsing hardening, (5) durable exec results across daemon restart.
+
+## 2026-11-27 - Decision: evolve the original, do not rewrite
+
+- Question asked: start clean, or make the original better and more professional. Chosen: evolve it.
+- Why: 0.3.1 is zero-dependency with about 11k lines of source and about 5k lines of tests, all green (daemon 184, extension 64, installer 10, 10/10 flake runs). Its changelog is a list of hard-won fixes (stale results, idempotency, validator bypasses, redaction, rollback), each with tests. A rewrite would have to rediscover those bugs without that net.
+- Where it falls short: exec is a synchronous HTTP request (crash loses in-flight work); monolith files (shell-view.js 1380 lines, content.js 1339, background.js 949, executor.js 843); adapters.js only 71% covered and DOM selectors are fragile; no linter, type checking or CI; smoke test targets the live daemon.
+- Order of work: (1) self-contained smoke test, (2) linter plus checkJs plus CI around existing tests, (3) DOM-fixture tests for adapters, (4) durable exec jobs that survive a restart, (5) split monoliths one module at a time with tests holding the line, (6) harden bare-JSON command parsing.
+- Rule: rewrite a single module only when it is badly shaped, and only behind its existing tests.
+
+## 2026-11-27 - Smoke test redesign (plan)
+
+- Finding: scripts/smoke-parallel.mjs defaults to the LIVE daemon and the real ~/.turtles-agent/config.json. Its only guard is refusing to run unless the daemon uses --no-checkpoints.
+- Plan: default mode spawns the real daemon/src/cli.js as a child with HOME, TURTLES_CONFIG_PATH, workspace, audit log and checkpoint dir all in a temp dir, on a free port; wait for /health; run the same parallel-session checks; always kill the child in finally. Old behaviour moves behind an explicit --live flag.
+- Rejected: in-process server on port 0 (skips the CLI wiring, which is the point of a smoke test). Rejected: cli.js --port 0 (the port would be persisted into config.json).
+- Token: read from the child's temp config after readiness, never passed in argv.
+- Tooling gotcha: the Turtles bridge redacts secret-looking assignments in command output, so cli.js and config.js display [REDACTED] where token assignments are. The files are intact (syntax check and tests pass). Never paste displayed lines back into a file; edit with patches or fresh content.
+- Safety proof: live config mtime and size, and live launchd PID, compared before and after.
