@@ -121,3 +121,12 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 - Worked: npm install --save-dev --save-exact --ignore-scripts --before=2026-11-14 added 85 packages (6 direct, 79 transitive), found 0 vulnerabilities, npm audit signatures verified all 85 registry signatures (17 with attestations), and package-lock.json is committed.
 - After install the suites still pass: daemon 184/184, extension 64/64, installer 10 pass + 2 skipped (PowerShell). The launchctl/systemctl stub log stayed empty.
 - Next: measure the baseline for ESLint and TypeScript checkJs before making either a hard gate. Rule: do not commit a gate that fails on day one; first read what it reports, separate real problems from config noise, then fix or scope.
+
+## 2026-11-27 - Lint and type-check baselines (measured, not yet enforced)
+
+- Worked: eslint.config.js (flat config, recommended rules, node/browser/chrome globals per area) and a checkJs tsconfig.json both run cleanly as tools: ESLint exits 1 for findings, tsc exits 2 for diagnostics, and neither reports config problems. Both files are still untracked on purpose: a gate that fails on day one is worse than no gate.
+- ESLint baseline: 46 files, 49 errors. no-empty 34, no-unused-vars 8, no-useless-assignment 3, preserve-caught-error 3, no-useless-escape 1. Worst: daemon/src/executor.js 12, extension/background.js 9.
+- tsc baseline: 65 errors. TS2339 53, TS2698 4, TS2554 4, TS2741 2, TS2722 2. Worst: extension/sidepanel.js 21, popup.js 9, content.js 9, background.js 7, adapters.js 6.
+- Triage: most TS2339 hits look like inference noise (objects initialised as {} and DOM elements used without casts). The 12 non-TS2339 errors are where real bugs could be, so read those first, notably executor.js:592 and :835 (invoking something possibly undefined) and the TS2554 argument-count errors.
+- Concern to resolve: empty catch blocks in audit.js (lines 24, 27, 34) silently swallow failures in the audit log. Each empty catch gets a decision: log it, narrow it, or document why ignoring is safe.
+- Plan: make daemon/ the first hard type-check gate (it must not fail), bring extension/ in afterwards.
