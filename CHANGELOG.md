@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Reliability gates**: added ESLint, TypeScript `checkJs`, a combined `npm run check`, macOS/Linux runtime CI, and a dedicated Windows installer job.
+- **Safe smoke checks**: the default parallel smoke test now starts an isolated sandbox daemon instead of contacting the live daemon or reading real credentials.
+- **Command-parser hardening**: bare JSON must be the entire assistant reply and include `reason`; prose examples, multiple bare objects, cwd-only payloads and untagged JSON fences no longer auto-execute.
+- **Transport hardening**: MCP now validates request envelopes, preserves cancellation ID types, keeps notifications response-free, handles non-`Error` failures, and recovers cleanly from oversized stdio lines; WebSocket frame/close/backpressure edge cases have focused regression coverage.
+- **Live ChatGPT compatibility**: added search-unit/screen-reader turn detection, CodeMirror 6 command extraction, role-textbox composer support, composed input events and current submit-button fallbacks so detection and result delivery work with the 2026 ChatGPT DOM.
+- **Persistence audit fixes**: switched result keys to collision-safe session/key tuples, persisted correlation on early results, made replay independent of process-local cwd epochs, hardened token rotation, and fsynced parent directories after atomic config/result renames.
+- **Visible audit health**: audit writes stay fail-open, but failures are counted, logged, and exposed through `/api/status`.
+- **Restart recovery**: completed idempotent results are atomically persisted in a bounded owner-only store and can be retrieved or replayed after a daemon restart without re-executing commands. Persistence failures stay fail-open, retain in-memory replay, and appear in status health.
+
 ## 0.3.1
 
 - **Stale-result prevention**: HTTP, MCP and extension delivery now require exact session/turn/sequence/idempotency correlation. Idempotency is daemon-instance scoped, fingerprinted by canonical cwd and session epoch, shared by in-flight retries, and rejects conflicting key reuse instead of replaying old output.

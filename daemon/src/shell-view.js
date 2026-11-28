@@ -114,7 +114,7 @@ function skipBacktick(text, i) {
 }
 
 /** Finds the closing delimiter for an opening bracket, skipping quotes/nesting. */
-function findMatching(text, openIndex, openChar, closeChar, targetDepth = 1) {
+function findMatching(text, openIndex, openChar, closeChar) {
   let depth = 0;
   let i = openIndex;
   while (i < text.length) {
@@ -147,8 +147,7 @@ function findMatching(text, openIndex, openChar, closeChar, targetDepth = 1) {
       continue;
     }
     if (ch === '$' && text[i + 1] === '(') {
-      const nestedDepth = text[i + 2] === '(' ? 2 : 1;
-      const end = findMatching(text, i + 1, '(', ')', nestedDepth);
+      const end = findMatching(text, i + 1, '(', ')');
       if (end < 0) return -1;
       i = end + 1;
       continue;
@@ -205,7 +204,7 @@ function blankNestedPart(command, i, reason, issues) {
 function parseDollarParen(command, i, issues) {
   const arithmetic = command[i + 2] === '(';
   const openIndex = arithmetic ? i + 2 : i + 1;
-  const close = findMatching(command, openIndex, '(', ')', arithmetic ? 2 : 1);
+  const close = findMatching(command, openIndex, '(', ')');
   if (close < 0) {
     return {
       part: blankNestedPart(command, i, 'Unterminated $( expansion.', issues),
@@ -273,7 +272,7 @@ function scanParameterExpansions(command, start, end, issues) {
 }
 
 function parseDollarBrace(command, i, issues) {
-  const close = findMatching(command, i + 1, '{', '}', 1);
+  const close = findMatching(command, i + 1, '{', '}');
   if (close < 0) {
     return {
       part: blankNestedPart(command, i, 'Unterminated ${ expansion.', issues),
@@ -331,7 +330,7 @@ function parseBacktick(command, i, issues) {
 }
 
 function parseProcessSubstitution(command, i, issues) {
-  const close = findMatching(command, i + 1, '(', ')', 1);
+  const close = findMatching(command, i + 1, '(', ')');
   if (close < 0) {
     return {
       part: blankNestedPart(command, i, 'Unterminated process substitution.', issues),

@@ -1,4 +1,4 @@
-import { decodeEnvelopes, envelopeToCommand, isDoneSignal as decodeDoneSignal } from './envelope.js';
+import { decodeEnvelopes, envelopeToCommand } from './envelope.js';
 
 export const COMMAND_LANGUAGES = new Set(['turtle-cmd', 'turtles-exec', 'turtle-tool']);
 export { isDoneSignal } from './envelope.js';
@@ -82,13 +82,6 @@ export function parseCommandPayload(rawText) {
   return null;
 }
 
-// A bare JSON object is only treated as a command when it carries at least one
-// Turtles-specific field alongside `cmd`. This prevents ordinary JSON snippets
-// (config files, API examples) from being executed by accident.
-const BARE_JSON_MARKERS = new Set([
-  'reason', 'cwd', 'timeoutMs', 'turnId', 'seq', 'idempotencyKey',
-]);
-
 /**
  * Stable identity for a command, independent of where it appears in the DOM.
  * Used to prevent the same command being dispatched twice when a chat UI
@@ -130,66 +123,32 @@ export function resultMatchesCommand(result, command = {}, idempotencyKey = null
 }
 
 /**
- * Finds JSON command objects in plain chat text (not just fenced code blocks).
- * Some models ignore the fencing instruction and emit the payload directly.
- *
- * Uses a brace-balanced scanner that respects quoted strings, so JSON nested
- * inside strings or surrounding prose is handled correctly.
+ * Accepts one bare command object only when it is the entire trimmed reply.
+ * Prose, multiple objects, and fenced examples are never execution candidates.
+ * Legacy objects need a non-empty reason so ordinary JSON with a `cmd` field
+ * cannot run accidentally; structured v2 envelopes carry their own `type`.
  */
 export function extractBareJsonCommands(text) {
-  if (typeof text !== 'string' || !text.includes('{')) return [];
-  const results = [];
-  const seen = new Set();
+  if (typeof text !== 'string') return [];
+  // A Markdown fence means this is not a bare JSON reply. Include longer
+  // backtick fences and tilde fences so none can leak into the fallback.
+  if (/(?:^|[\r\n]) {0,3}(?:`{3,}|~{3,})/.test(text)) return [];
 
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] !== '{') continue;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return [];
 
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    let end = -1;
-    for (let j = i; j < text.length; j += 1) {
-      const ch = text[j];
-      if (inString) {
-        if (escaped) { escaped = false; continue; }
-        if (ch === '\\') { escaped = true; continue; }
-        if (ch === '"') inString = false;
-        continue;
-      }
-      if (ch === '"') { inString = true; continue; }
-      if (ch === '{') depth += 1;
-      else if (ch === '}') {
-        depth -= 1;
-        if (depth === 0) { end = j; break; }
-      }
-    }
-    if (end === -1) continue;
+  let obj;
+  try { obj = JSON.parse(trimmed); } catch { return []; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return [];
 
-    const candidate = text.slice(i, end + 1);
-    i = end;
-
-    let obj;
-    try { obj = JSON.parse(candidate); } catch { continue; }
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) continue;
-
-    // Bare v2 envelope.
-    if (obj.v === 2 && obj.type !== 'done' && obj.type !== 'result') {
-      const fromEnvelope = envelopeToCommand(obj);
-      if (fromEnvelope && !seen.has(commandIdentity(fromEnvelope))) {
-        seen.add(commandIdentity(fromEnvelope));
-        results.push(fromEnvelope);
-      }
-      continue;
-    }
-
-    if (!Object.keys(obj).some((key) => BARE_JSON_MARKERS.has(key))) continue;
-    const parsed = parseCommandPayload(candidate);
-    if (!parsed || seen.has(commandIdentity(parsed))) continue;
-    seen.add(commandIdentity(parsed));
-    results.push(parsed);
+  if (obj.v === 2) {
+    const command = envelopeToCommand(obj);
+    return command ? [command] : [];
   }
 
-  return results;
+  if (typeof obj.reason !== 'string' || !obj.reason.trim()) return [];
+  const parsed = parseCommandPayload(trimmed);
+  return parsed ? [parsed] : [];
 }
 
 /**
@@ -207,12 +166,10 @@ export function extractCommandsFromMarkdown(markdown) {
   while ((match = fenceRegex.exec(markdown)) !== null) {
     const lang = (match[1] || '').toLowerCase().trim();
     const body = match[2] || '';
+    if (!COMMAND_LANGUAGES.has(lang)) continue;
     const parsed = parseCommandPayload(body);
     if (!parsed) continue;
-    const hasTurtleShape = Boolean(parsed.reason || parsed.cwd || parsed.timeoutMs !== null);
-    if (COMMAND_LANGUAGES.has(lang) || hasTurtleShape) {
-      results.push({ lang: lang || 'json', ...parsed });
-    }
+    results.push({ lang, ...parsed });
   }
   for (const bare of extractBareJsonCommands(markdown)) {
     if (results.some((r) => commandIdentity(r) === commandIdentity(bare))) continue;
@@ -222,76 +179,191 @@ export function extractCommandsFromMarkdown(markdown) {
   return results;
 }
 
+function detectTurtleLanguage(sources) {
+  for (const source of sources) {
+    if (typeof source !== 'string') continue;
+    const explicit = source.toLowerCase().trim();
+    if (COMMAND_LANGUAGES.has(explicit)) return explicit;
+    const match = source.match(/language-([a-zA-Z0-9_-]+)/i);
+    if (match && COMMAND_LANGUAGES.has(match[1].toLowerCase())) {
+      return match[1].toLowerCase();
+    }
+  }
+  return '';
+}
+
 /**
- * Extracts turtle-cmd payloads from rendered <pre> elements inside a ChatGPT assistant message DOM node.
+ * @typedef {object} RenderedCodeBlock
+ * @property {number} index
+ * @property {HTMLElement} preEl
+ * @property {HTMLElement} [anchorEl]
+ * @property {string} rawCode
+ * @property {Array<string | null | undefined>} langSources
+ */
+
+/** @param {Element} messageEl @returns {RenderedCodeBlock[]} */
+function renderedCodeBlocks(messageEl) {
+  const preNodes = Array.from(messageEl.querySelectorAll('pre'));
+  const blocks = /** @type {RenderedCodeBlock[]} */ (preNodes.map((pre, index) => {
+    const codeEl = pre.querySelector('code');
+    return {
+      index,
+      preEl: pre,
+      rawCode: (codeEl ? codeEl.textContent : pre.textContent) || '',
+      // ChatGPT's code-block header can live on <code>, <pre>, an ancestor, or a
+      // header span. Check all of them before falling back to the JSON shape.
+      langSources: [
+        codeEl?.className,
+        pre.className,
+        pre.parentElement?.className,
+        codeEl?.getAttribute('data-language'),
+        pre.getAttribute('data-language'),
+        pre.parentElement?.getAttribute('data-language'),
+        pre.querySelector('[data-testid="code-language"]')?.textContent,
+        pre.querySelector('header')?.textContent,
+      ],
+    };
+  }));
+
+  // Current ChatGPT renders code with CodeMirror 6 instead of <pre><code>.
+  // Keep the editor as the card anchor because its DOM can be virtualized and
+  // re-rendered while a command is running.
+  const editors = Array.from(messageEl.querySelectorAll('.cm-editor'));
+  for (let i = 0; i < editors.length; i += 1) {
+    const editor = /** @type {HTMLElement} */ (editors[i]);
+    // Some themes retain a <pre> wrapper around CodeMirror. Do not execute the
+    // same rendered block twice when both representations are present.
+    if (preNodes.some((pre) => pre === editor
+      || pre.contains?.(editor)
+      || editor.closest?.('pre') === pre)) continue;
+    const content = editor.querySelector('.cm-content[data-language]');
+    if (!content) continue;
+    const rawCode = Array.from(content.querySelectorAll('.cm-line'))
+      .map((line) => (line.textContent || '').replace(/\u200B/g, ''))
+      .join('\n');
+    blocks.push({
+      index: preNodes.length + i,
+      preEl: editor,
+      anchorEl: editor,
+      rawCode,
+      langSources: [
+        content.getAttribute('data-language'),
+        content.className,
+        editor.getAttribute('data-language'),
+        editor.className,
+      ],
+    });
+  }
+  // Some current ChatGPT themes use a custom code wrapper with an inner <code>
+  // or data-composer-markdown node instead of <pre> or CodeMirror. Parse that
+  // node directly so headers and copy controls cannot leak into the JSON.
+  const codeNodes = [
+    'code', '[data-composer-markdown]', '[data-testid^="code-block"]', '[data-code-block]',
+  ].flatMap((selector) => Array.from(messageEl.querySelectorAll(selector)));
+  for (let i = 0; i < codeNodes.length; i += 1) {
+    const code = /** @type {HTMLElement} */ (codeNodes[i]);
+    if (preNodes.some((pre) => pre === code || pre.contains?.(code))
+      || editors.some((editor) => editor === code || editor.contains?.(code))) continue;
+    const rawCode = (code.textContent || '').replace(/[\u200B-\u200D\u00AD\uFEFF]/g, '');
+    if (!rawCode.trim()) continue;
+    const langSources = [];
+    for (let node = code, depth = 0; node && depth < 4; node = node.parentElement, depth += 1) {
+      langSources.push(node.getAttribute?.('data-language'), node.className);
+      langSources.push(node.querySelector?.('header')?.textContent);
+    }
+    blocks.push({
+      index: preNodes.length + editors.length + i,
+      preEl: code,
+      anchorEl: code,
+      rawCode,
+      langSources,
+    });
+  }
+  return blocks;
+}
+
+/**
+ * Extracts turtle-cmd payloads from rendered code blocks inside a ChatGPT
+ * assistant message DOM node, including CodeMirror 6 editors.
  */
 export function extractCommandsFromMessageDom(messageEl) {
   if (!messageEl) return [];
-  const preNodes = Array.from(messageEl.querySelectorAll('pre'));
   const commands = [];
+  const identities = new Set();
+  const addCommand = (command) => {
+    const identity = commandIdentity(command);
+    if (identities.has(identity)) return;
+    identities.add(identity);
+    commands.push(command);
+  };
 
-  for (let i = 0; i < preNodes.length; i += 1) {
-    const pre = preNodes[i];
-    const codeEl = pre.querySelector('code');
-    const rawCode = (codeEl ? codeEl.textContent : pre.textContent) || '';
-
-    // ChatGPT's code-block header can live on <code>, <pre>, an ancestor, or a
-    // header span. Check all of them before falling back to the JSON shape.
-    const langSources = [
-      codeEl?.className,
-      pre.className,
-      pre.parentElement?.className,
-      codeEl?.getAttribute('data-language'),
-      pre.getAttribute('data-language'),
-      pre.parentElement?.getAttribute('data-language'),
-      pre.querySelector('[data-testid="code-language"]')?.textContent,
-      pre.querySelector('header')?.textContent,
-    ];
-    let detectedLang = '';
-    for (const source of langSources) {
-      if (typeof source !== 'string') continue;
-      const explicit = source.toLowerCase().trim();
-      if (COMMAND_LANGUAGES.has(explicit)) {
-        detectedLang = explicit;
-        break;
-      }
-      const match = source.match(/language-([a-zA-Z0-9_-]+)/i);
-      if (match && COMMAND_LANGUAGES.has(match[1].toLowerCase())) {
-        detectedLang = match[1].toLowerCase();
-        break;
-      }
-    }
+  for (const block of renderedCodeBlocks(messageEl)) {
+    const { index, preEl, anchorEl, rawCode } = block;
+    if (!rawCode.trim()) continue;
+    const detectedLang = detectTurtleLanguage(block.langSources);
 
     for (const envelope of decodeEnvelopes(rawCode)) {
       const fromEnvelope = envelopeToCommand(envelope);
       if (fromEnvelope) {
-        commands.push({ index: i, lang: 'turtles-v2', preEl: pre, ...fromEnvelope });
+        addCommand({
+          index,
+          lang: 'turtles-v2',
+          preEl,
+          ...(anchorEl ? { anchorEl } : {}),
+          ...fromEnvelope,
+        });
       }
     }
 
     const parsed = parseCommandPayload(rawCode);
     if (parsed) {
-      // Untagged JSON is only treated as a command when it carries a Turtles
-      // marker field, so ordinary JSON snippets containing "cmd" are not executed.
+      // Keep untagged-block compatibility, but require an explicit reason so
+      // ordinary JSON snippets containing "cmd" are not executed.
       const hasTurtleTag = Boolean(detectedLang);
-      const hasTurtleShape = Boolean(parsed.reason || parsed.cwd || parsed.timeoutMs !== null);
-      if (hasTurtleTag || hasTurtleShape) {
-        commands.push({
-          index: i,
+      const hasReason = Boolean(parsed.reason);
+      if (hasTurtleTag || hasReason) {
+        addCommand({
+          index,
           lang: detectedLang || 'json',
-          preEl: pre,
+          preEl,
+          ...(anchorEl ? { anchorEl } : {}),
           ...parsed,
         });
       }
     }
   }
 
-  // Fallback: some models emit the JSON directly instead of in a code block.
-  // Only accept objects carrying Turtles marker fields (see above).
-  const bareCommands = extractBareJsonCommands(messageEl.textContent || '');
+  // Fallback: some models emit one JSON object as the entire plain-text reply.
+  // Current ChatGPT keeps screen-reader role headings beside the response body;
+  // parse the body itself so those labels do not make a bare reply look like prose.
+  const body = (messageEl.matches?.('[data-markdown-text-style="assistant-message"]')
+    ? messageEl
+    : messageEl.querySelector?.('[data-markdown-text-style="assistant-message"]'))
+    || messageEl.querySelector?.('[data-response-body]')
+    || messageEl;
+  const normalizeBodyText = (text) => String(text || '')
+    .replace(/[\u200B-\u200D\u00AD\uFEFF]/g, '');
+  const bodyTexts = [normalizeBodyText(body.textContent)];
+  if (typeof body.innerText === 'string' && body.innerText !== body.textContent) {
+    bodyTexts.push(normalizeBodyText(body.innerText));
+  }
+  let bareCommands = [];
+  for (const bodyText of bodyTexts) {
+    bareCommands = extractBareJsonCommands(bodyText);
+    if (bareCommands.length) break;
+    // Current ChatGPT may render a fenced block without <pre>: its text content
+    // is the language label immediately followed by JSON. Strip only an explicit
+    // Turtles command tag; ordinary prose and JSON examples remain rejected.
+    const withoutTag = bodyText
+      .replace(/^\s*(?:turtle-cmd|turtles-exec|turtle-tool)\s*/i, '')
+      .replace(/\s*(?:Copy(?: code)?)\s*$/i, '');
+    if (withoutTag !== bodyText) {
+      bareCommands = extractBareJsonCommands(withoutTag);
+      if (bareCommands.length) break;
+    }
+  }
   for (const bare of bareCommands) {
-    if (commands.some((c) => commandIdentity(c) === commandIdentity(bare))) continue;
-    commands.push({
+    addCommand({
       index: `json-${commands.length}`,
       lang: 'json',
       preEl: null,

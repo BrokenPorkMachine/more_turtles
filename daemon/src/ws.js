@@ -157,7 +157,9 @@ export class WebSocketHub {
           if (!socket.writableEnded && socketBufferedBytes(socket) + frame.length <= this.maxBufferedBytes) {
             socket.write(frame);
           }
-        } catch {}
+        } catch {
+          // Best effort: the socket may have failed before the close frame flushed.
+        }
         socket.destroy();
       }
     };
@@ -261,7 +263,9 @@ export class WebSocketHub {
       } catch {
         try {
           client.close();
-        } catch {}
+        } catch {
+          // Best effort for an already-failed socket; evict it regardless.
+        }
         this.clients.delete(client);
       }
     }
@@ -275,7 +279,9 @@ export class WebSocketHub {
         this.clients.delete(client);
         try {
           client.socket?.destroy();
-        } catch {}
+        } catch {
+          // Best effort for an already-destroyed socket.
+        }
       }
     }
     this.clients.clear();

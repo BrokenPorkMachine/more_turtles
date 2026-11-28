@@ -164,30 +164,34 @@ test('extractCommandsFromMarkdown finds bare JSON when the model ignores the fen
   assert.equal(cmds[0].idempotencyKey, 't-2-1');
 });
 
-test('extractBareJsonCommands ignores ordinary JSON and handles nested braces in strings', () => {
+test('extractBareJsonCommands ignores ordinary and prose-wrapped JSON', () => {
   assert.deepEqual(extractBareJsonCommands('{"cmd":"echo hi","other":1}'), []);
   assert.deepEqual(extractBareJsonCommands('{"cmd":"echo hi","type":"request"}'), []);
   assert.deepEqual(extractBareJsonCommands('{"cmd":"echo hi","payload":{}}'), []);
   assert.deepEqual(extractBareJsonCommands('{"cmd":"echo hi","v":2}'), []);
   assert.deepEqual(extractBareJsonCommands('{"foo":"bar"}'), []);
+  assert.deepEqual(extractBareJsonCommands(
+    'Example: {"cmd":"echo hi","reason":"do not execute examples"}',
+  ), []);
 
-  const cmds = extractBareJsonCommands(
-    'Result: {"cmd":"echo \\"{oops}\\"","reason":"nested braces"} done',
-  );
+  const cmds = extractBareJsonCommands('{"cmd":"echo \\"{oops}\\"","reason":"nested braces"}');
   assert.equal(cmds.length, 1);
   assert.equal(cmds[0].cmd, 'echo "{oops}"');
 });
 
-test('extractCommandsFromMessageDom finds bare JSON in plain assistant text', () => {
+test('extractCommandsFromMessageDom finds bare JSON only when it is the whole message', () => {
   const msgEl = {
     querySelectorAll: () => [],
-    textContent: 'Sure — {"cmd":"pwd","reason":"check cwd"}',
+    textContent: ' {"cmd":"pwd","reason":"check cwd"} ',
     isConnected: true,
   };
   const cmds = extractCommandsFromMessageDom(msgEl);
   assert.equal(cmds.length, 1);
   assert.equal(cmds[0].cmd, 'pwd');
   assert.equal(cmds[0].anchorEl, msgEl);
+
+  msgEl.textContent = 'Sure — {"cmd":"pwd","reason":"check cwd"}';
+  assert.deepEqual(extractCommandsFromMessageDom(msgEl), []);
 });
 
 test('extractCommandsFromMarkdown deduplicates fenced and bare copies', () => {

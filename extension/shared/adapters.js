@@ -13,6 +13,69 @@ import {
   resultMatchesCommand,
 } from './protocol.js';
 
+/**
+ * @typedef {object} LocalModelClientOptions
+ * @property {string} [provider]
+ * @property {string} [baseUrl]
+ * @property {string} [model]
+ * @property {string} [systemPrompt]
+ * @property {LocalModelFetch} [fetchImpl]
+ */
+
+/**
+ * @typedef {object} LocalModelResponse
+ * @property {boolean} ok
+ * @property {number} status
+ * @property {() => Promise<string>} [text]
+ * @property {() => Promise<{
+ *   message?: { content?: unknown },
+ *   choices?: Array<{ message?: { content?: unknown } }>,
+ * }>} json
+ */
+
+/** @typedef {(url: string, init?: RequestInit) => Promise<LocalModelResponse>} LocalModelFetch */
+/** @typedef {{ role?: string, content?: unknown }} LocalModelMessage */
+/** @typedef {ReturnType<typeof extractCommandsFromMarkdown>[number]} ParsedCommand */
+
+/**
+ * @typedef {object} LocalTurnCommand
+ * @property {string} cmd
+ * @property {string} [reason]
+ * @property {string | null} [cwd]
+ * @property {number | null} [timeoutMs]
+ * @property {string | null} [turnId]
+ * @property {number | null} [seq]
+ * @property {string | null} [idempotencyKey]
+ */
+
+/**
+ * @typedef {object} LocalModelClient
+ * @property {string} provider
+ * @property {string} baseUrl
+ * @property {string} model
+ * @property {string} systemPrompt
+ * @property {(messages: LocalModelMessage[] | string, options?: {
+ *   signal?: AbortSignal | null,
+ *   temperature?: number,
+ * }) => Promise<string>} chat
+ * @property {(text: string) => ParsedCommand[]} extractCommands
+ */
+
+/** @typedef {{ chat: LocalModelClient['chat'], extractCommands: (text: string) => LocalTurnCommand[] }} LocalTurnClient */
+
+/**
+ * @typedef {object} LocalTurnOptions
+ * @property {(command: LocalTurnCommand, meta: {
+ *   turn: number,
+ *   turnId: string,
+ *   seq: number,
+ *   idempotencyKey: string,
+ * }) => Record<string, unknown> | Promise<Record<string, unknown>>} [execute]
+ * @property {number} [maxTurns]
+ * @property {(event: Record<string, unknown>) => void} [onEvent]
+ * @property {AbortSignal | null} [signal]
+ */
+
 function domAdapter({ id, label, hosts, selectors }) {
   return {
     id,
@@ -55,8 +118,8 @@ export const ADAPTERS = {
         '[data-markdown-text-style="assistant-message"]',
         'li[data-message-role="assistant"]',
       ],
-      composer: ['#prompt-textarea', 'div[contenteditable="true"][data-id]', 'form div[contenteditable="true"]', 'form textarea', 'textarea[name="prompt-textarea"]'],
-      send: ['[data-testid="send-button"]', '#composer-submit-button', 'button[aria-label*="Send prompt"]', 'button[aria-label="Send"]', 'form button[type="submit"]'],
+      composer: ['#prompt-textarea', 'div[contenteditable="true"][data-id]', '[contenteditable="true"][role="textbox"]', 'form div[contenteditable="true"]', 'form textarea', 'textarea[name="prompt-textarea"]'],
+      send: ['[data-testid="send-button"]', '#composer-submit-button', '[data-composer-send-button]', '[data-composer-navigation-target="send"]', 'button[aria-label*="Send prompt"]', 'button[aria-label="Send message"]', 'button[aria-label="Send"]', 'button[aria-label*="Send" i]', 'button[title*="Send" i]', 'button[type="submit"][aria-label]', 'form button[type="submit"]'],
       streaming: [
         '[data-testid="stop-button"]',
         'button[aria-label*="Stop streaming"]',
@@ -137,6 +200,56 @@ function normalizeMessageNode(el) {
   return el.parentElement || el;
 }
 
+function chatGptMessageRole(el) {
+  for (const selector of [
+    '[data-message-author-role]',
+    '[data-conversation-role]',
+    '[data-message-role]',
+  ]) {
+    const role = String(el.closest?.(selector)?.getAttribute(
+      selector.slice(1, -1),
+    ) || '').toLowerCase();
+    if (role === 'assistant' || role === 'user') return role;
+  }
+
+  const keyedContainer = el.closest?.('[data-chatgpt-search-unit-key]') || el;
+  const key = keyedContainer.getAttribute?.('data-chatgpt-search-unit-key') || '';
+  const keyRole = key.match(/:(a|assistant|u|user)$/i)?.[1].toLowerCase();
+  if (keyRole === 'a' || keyRole === 'assistant') return 'assistant';
+  if (keyRole === 'u' || keyRole === 'user') return 'user';
+
+  // Newer ChatGPT turns expose their role only through a visually hidden
+  // heading. Inspect headings inside this turn, not arbitrary message prose.
+  const headings = [];
+  if (el.matches?.('h4.sr-only')) headings.push(el);
+  headings.push(...Array.from(keyedContainer.querySelectorAll?.('h4.sr-only') || []));
+  for (const heading of headings) {
+    const label = String(heading.textContent || '')
+      .toLowerCase()
+      .replace(/[.:!?]+$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (/^(?:you|user)(?:\s+(?:said|says?))?$/.test(label)) return 'user';
+    if (/^(?:chatgpt|assistant)(?:\s+(?:said|says?))?$/.test(label)) return 'assistant';
+  }
+  return '';
+}
+
+function getChatGptRoleMessages(doc, role) {
+  const found = [];
+  for (const selector of ['[data-chatgpt-search-unit-key]', 'main h4.sr-only']) {
+    try {
+      for (const candidate of doc.querySelectorAll(selector)) {
+        if (chatGptMessageRole(candidate) !== role) continue;
+        found.push(normalizeMessageNode(candidate));
+      }
+    } catch {
+      // A site-specific selector may be unsupported — try the next one.
+    }
+  }
+  return found;
+}
+
 export function getAssistantMessages(adapter, doc) {
   const found = [];
   for (const selector of adapter.selectors.message) {
@@ -156,6 +269,7 @@ export function getAssistantMessages(adapter, doc) {
       // Try the next marker.
     }
   }
+  if (adapter.id === 'chatgpt') found.push(...getChatGptRoleMessages(doc, 'assistant'));
   const unique = [...new Set(found)];
   return unique.sort((a, b) => {
     if (a === b) return 0;
@@ -169,8 +283,13 @@ export function getAssistantMessages(adapter, doc) {
 export function getUserMessages(adapter, doc) {
   const found = [];
   for (const selector of adapter.selectors.user || []) {
-    try { found.push(...Array.from(doc.querySelectorAll(selector))); } catch {}
+    try {
+      found.push(...Array.from(doc.querySelectorAll(selector)));
+    } catch {
+      // Invalid site-specific selector — try the next one.
+    }
   }
+  if (adapter.id === 'chatgpt') found.push(...getChatGptRoleMessages(doc, 'user'));
   return [...new Set(found)].sort((a, b) => {
     const position = a.compareDocumentPosition?.(b);
     return position & 4 ? -1 : position & 2 ? 1 : 0;
@@ -234,14 +353,22 @@ export function findComposer(adapter, doc) {
   return firstMatch(doc, adapter.selectors.composer);
 }
 
-export function findSendButton(adapter, doc) {
+export function findSendButton(adapter, doc, composer = null) {
+  const form = composer?.closest?.('form');
+  if (form) {
+    const scoped = firstMatch(form, adapter.selectors.send);
+    if (scoped) return scoped;
+  }
   return firstMatch(doc, adapter.selectors.send);
 }
 
 export function getComposerText(composer) {
   if (!composer) return '';
   if (composer.tagName === 'TEXTAREA' || composer.tagName === 'INPUT') return composer.value || '';
-  return (composer.textContent || '').replace(/\u200B/g, '').trim();
+  // innerText preserves paragraph boundaries in rich-text composers. Without
+  // it, multiline tool results collapse and look unrelated to the sent text.
+  const text = typeof composer.innerText === 'string' ? composer.innerText : composer.textContent;
+  return (text || '').replace(/\u200B/g, '').trim();
 }
 
 /** Extracts commands from every assistant message visible in the document. */
@@ -261,29 +388,61 @@ function composerHasOurText(composer, text) {
   return current === expected || current.includes(expected) || expected.includes(current);
 }
 
-function dispatchComposerInput(win, composer, text) {
-  composer.dispatchEvent(new win.InputEvent('input', {
-    bubbles: true,
-    cancelable: true,
-    inputType: 'insertText',
-    data: text,
-  }));
-  composer.dispatchEvent(new win.Event('change', { bubbles: true }));
+function dispatchComposerEvent(win, composer, type, text = null) {
+  const EventConstructor = type === 'change' ? win.Event : (win.InputEvent || win.Event);
+  if (!EventConstructor) return;
+  /** @type {InputEventInit} */
+  const options = { bubbles: true, cancelable: true, composed: true };
+  if (type !== 'change') {
+    options.inputType = 'insertText';
+    options.data = text;
+    options.isComposing = false;
+  }
+  composer.dispatchEvent(new EventConstructor(type, options));
 }
 
-function tryClickSend(adapter, doc, win, composer) {
-  const sendBtn = findSendButton(adapter, doc);
-  if (sendBtn && !sendBtn.disabled && isVisibleElement(sendBtn)) {
-    sendBtn.click();
-    return true;
-  }
-  composer.dispatchEvent(new win.KeyboardEvent('keydown', {
+function dispatchComposerBeforeInput(win, composer, text) {
+  dispatchComposerEvent(win, composer, 'beforeinput', text);
+}
+
+function dispatchComposerInput(win, composer, text) {
+  dispatchComposerEvent(win, composer, 'input', text);
+  dispatchComposerEvent(win, composer, 'change');
+}
+
+function dispatchEnterKey(win, composer, type) {
+  const EventConstructor = win.KeyboardEvent || win.Event;
+  if (!EventConstructor) return;
+  composer.dispatchEvent(new EventConstructor(type, {
     key: 'Enter',
     code: 'Enter',
     keyCode: 13,
     which: 13,
     bubbles: true,
+    cancelable: true,
+    composed: true,
   }));
+}
+
+function requestComposerSubmit(composer) {
+  const form = composer?.closest?.('form');
+  if (!form?.requestSubmit) return false;
+  form.requestSubmit();
+  return true;
+}
+
+function tryClickSend(adapter, doc, win, composer) {
+  const sendBtn = findSendButton(adapter, doc, composer);
+  if (sendBtn
+    && !sendBtn.disabled
+    && sendBtn.getAttribute?.('aria-disabled') !== 'true'
+    && isVisibleElement(sendBtn)) {
+    sendBtn.click();
+    return true;
+  }
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    dispatchEnterKey(win, composer, type);
+  }
   return false;
 }
 
@@ -301,6 +460,7 @@ export async function submitText(adapter, win, doc, text, autoSubmit = true) {
 
   if (!alreadyInserted) {
     if (composer.tagName === 'TEXTAREA' || composer.tagName === 'INPUT') {
+      dispatchComposerBeforeInput(win, composer, text);
       const proto = Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value')
         || Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value');
       if (proto?.set) proto.set.call(composer, text);
@@ -315,10 +475,12 @@ export async function submitText(adapter, win, doc, text, autoSubmit = true) {
         selection.addRange(range);
       }
 
-      let inserted = false;
+      dispatchComposerBeforeInput(win, composer, text);
+      let inserted;
       try {
         inserted = doc.execCommand('insertText', false, text);
       } catch {
+        // Fall back to explicit paragraph nodes when execCommand is unavailable.
         inserted = false;
       }
 
@@ -339,36 +501,47 @@ export async function submitText(adapter, win, doc, text, autoSubmit = true) {
   if (!autoSubmit) return { submitted: false, deliveryConfirmed: false };
 
   const userCountBefore = getUserMessages(adapter, doc).length;
+  const deliveryConfirmed = () => normalizeComposerText(getComposerText(composer)) === ''
+    || isStreaming(adapter, doc)
+    || getUserMessages(adapter, doc).length > userCountBefore;
+
+  if (deliveryConfirmed()) return { submitted: true, deliveryConfirmed: true };
+
   // Give frameworks time to enable the send button and process submission.
-  // ChatGPT can be slow to clear the composer; check for multiple signals.
+  // Always re-check confirmation before another attempt: ChatGPT can submit
+  // successfully while retaining the composer text for a short time.
+  let formSubmitRequested = false;
   for (let attempt = 0; attempt < 20; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 250 : 350));
-    const currentText = getComposerText(composer);
-    if (currentText === '') {
-      return { submitted: true, deliveryConfirmed: true };
-    }
-    // Strong submission signals: generation started or a new user turn appeared.
-    if (isStreaming(adapter, doc) || getUserMessages(adapter, doc).length > userCountBefore) {
-      return { submitted: true, deliveryConfirmed: true };
-    }
+    if (deliveryConfirmed()) return { submitted: true, deliveryConfirmed: true };
     if (!composerHasOurText(composer, text)) {
-      // Composer changed by someone else; only confirm if it looks sent.
-      return { submitted: true, deliveryConfirmed: currentText === '' };
+      // The composer changed by someone else. Never overwrite or resubmit it.
+      return { submitted: true, deliveryConfirmed: false };
+    }
+    // ProseMirror may not render a discoverable send button until its internal
+    // state updates. Try the native form submission once before further retries.
+    if (attempt === 1 && !formSubmitRequested) {
+      formSubmitRequested = true;
+      requestComposerSubmit(composer);
+      if (deliveryConfirmed()) return { submitted: true, deliveryConfirmed: true };
+      if (!composerHasOurText(composer, text)) {
+        return { submitted: true, deliveryConfirmed: false };
+      }
     }
     // Avoid hammering send; retry periodically while waiting for button enablement.
     if (attempt === 0 || attempt === 2 || attempt % 4 === 0) {
       tryClickSend(adapter, doc, win, composer);
+      if (deliveryConfirmed()) return { submitted: true, deliveryConfirmed: true };
+      if (!composerHasOurText(composer, text)) {
+        return { submitted: true, deliveryConfirmed: false };
+      }
     }
   }
 
-  // Final settlement check.
-  const finalText = getComposerText(composer);
-  if (finalText === '' || isStreaming(adapter, doc) || getUserMessages(adapter, doc).length > userCountBefore) {
-    return { submitted: true, deliveryConfirmed: true };
-  }
-  return { submitted: true, deliveryConfirmed: false };
+  return { submitted: true, deliveryConfirmed: deliveryConfirmed() };
 }
 
+/** @param {LocalModelClientOptions} [options] */
 export function createLocalModelClient({
   provider = 'ollama',
   baseUrl = 'http://127.0.0.1:11434',
@@ -380,6 +553,10 @@ export function createLocalModelClient({
   if (typeof fetchImpl !== 'function') throw new Error('fetch is not available in this environment');
   const cleanBase = String(baseUrl).replace(/\/+$/, '');
 
+  /**
+   * @param {LocalModelMessage[] | string} messages
+   * @param {{ signal?: AbortSignal | null, temperature?: number }} [options]
+   */
   async function chat(messages, { signal, temperature = 0 } = {}) {
     const convo = (Array.isArray(messages) ? messages : [{ role: 'user', content: String(messages) }])
       .map((m) => ({ role: m.role || 'user', content: typeof m.content === 'string' ? m.content : '' }));
@@ -403,7 +580,7 @@ export function createLocalModelClient({
         signal,
       });
     } catch (err) {
-      throw new Error(`${normalizedProvider} request failed: ${err.message}`);
+      throw new Error(`${normalizedProvider} request failed: ${err.message}`, { cause: err });
     }
     if (!res.ok) {
       const detail = typeof res.text === 'function' ? await res.text() : '';
@@ -430,6 +607,10 @@ export function createLocalModelClient({
 /**
  * Drives one local-model task: chat → command → result → chat, until the model
  * emits a DONE signal, stops emitting commands, or the turn budget is spent.
+ *
+ * @param {LocalTurnClient} client
+ * @param {LocalModelMessage[] | string} initialMessages
+ * @param {LocalTurnOptions} [options]
  */
 export async function runLocalTurn(
   client,

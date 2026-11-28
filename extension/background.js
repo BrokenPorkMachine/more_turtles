@@ -10,6 +10,9 @@ import { commandCorrelation, resultMatchesCommand } from './shared/protocol.js';
 
 const NATIVE_HOST_ID = 'com.turtles.agent';
 
+/** @typedef {{ approvedAt: number }} SessionApproval */
+/** @typedef {Record<string, Record<string, SessionApproval>>} SessionApprovals */
+
 const DEFAULT_SETTINGS = {
   daemonUrl: 'http://127.0.0.1:47391',
   token: '',
@@ -97,7 +100,7 @@ async function approveAction(sessionId, actionKey) {
   const id = normalizeSessionId(sessionId);
   if (typeof actionKey !== 'string' || !actionKey) return false;
   const stored = await chrome.storage.local.get(['sessionApprovals']);
-  const all = { ...(stored.sessionApprovals || {}) };
+  const all = { .../** @type {SessionApprovals} */ (stored.sessionApprovals || {}) };
   const current = { ...(all[id] || {}) };
   delete current[actionKey];
   current[actionKey] = { approvedAt: Date.now() };
@@ -115,7 +118,7 @@ async function approveAction(sessionId, actionKey) {
 async function clearSessionApprovals(sessionId) {
   const id = normalizeSessionId(sessionId);
   const stored = await chrome.storage.local.get(['sessionApprovals']);
-  const all = { ...(stored.sessionApprovals || {}) };
+  const all = { .../** @type {SessionApprovals} */ (stored.sessionApprovals || {}) };
   if (!all[id]) return;
   delete all[id];
   await chrome.storage.local.set({ sessionApprovals: all });
@@ -175,13 +178,17 @@ async function resolveSessionId(message, sender, settings) {
 const tabSessions = new Map();
 
 function broadcastExtensionEvent(message) {
-  chrome.runtime.sendMessage(message).catch(() => {});
+  chrome.runtime.sendMessage(message).catch(() => {
+    // No extension page may be listening for this broadcast.
+  });
   chrome.tabs.query({ url: CHAT_URL_PATTERNS }, (tabs) => {
     for (const tab of tabs || []) {
       if (!tab.id) continue;
       const knownSession = tabSessions.get(tab.id);
       if (message.sessionId && knownSession && knownSession !== message.sessionId) continue;
-      chrome.tabs.sendMessage(tab.id, message).catch(() => {});
+      chrome.tabs.sendMessage(tab.id, message).catch(() => {
+        // The chat tab may not have a content script listening.
+      });
     }
   });
 }
@@ -207,18 +214,24 @@ async function notifyActiveSessionChange(windowId) {
     type: 'ACTIVE_SESSION_CHANGED',
     sessionId,
     windowId,
-  }).catch(() => {});
+  }).catch(() => {
+    // Active-session broadcasts are best-effort when no extension page is open.
+  });
 }
 
 if (chrome.tabs?.onActivated) {
   chrome.tabs.onActivated.addListener(({ windowId }) => (
-    notifyActiveSessionChange(windowId).catch(() => {})
+    notifyActiveSessionChange(windowId).catch(() => {
+      // Tab activation notifications are best-effort.
+    })
   ));
 }
 if (chrome.tabs?.onUpdated) {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (!changeInfo?.url || !tab?.active) return;
-    return notifyActiveSessionChange(tab.windowId).catch(() => {});
+    return notifyActiveSessionChange(tab.windowId).catch(() => {
+      // URL update notifications are best-effort.
+    });
   });
 }
 
@@ -230,12 +243,16 @@ if (chrome.tabs?.onRemoved) {
       clearSessionReconnect(sessionId);
       const entry = sessionSockets.get(sessionId);
       sessionSockets.delete(sessionId);
-      try { entry?.socket?.close(); } catch {}
+      try {
+        entry?.socket?.close();
+      } catch {
+        // Closing an already-disconnected socket is best-effort during tab cleanup.
+      }
     }
     void (async () => {
       const stored = await chrome.storage.local.get(['sessionSettings', 'sessionApprovals']);
-      const settings = { ...(stored.sessionSettings || {}) };
-      const approvals = { ...(stored.sessionApprovals || {}) };
+      const settings = { .../** @type {Record<string, unknown>} */ (stored.sessionSettings || {}) };
+      const approvals = { .../** @type {SessionApprovals} */ (stored.sessionApprovals || {}) };
       if (sessionId) {
         delete settings[sessionId];
         delete approvals[sessionId];
@@ -247,9 +264,13 @@ if (chrome.tabs?.onRemoved) {
           if (!status.busy) {
             await daemonFetch(`/api/session?sessionId=${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
           }
-        } catch {}
+        } catch {
+          // Idle-session cleanup is best-effort if the daemon is already offline.
+        }
       }
-    })().catch(() => {});
+    })().catch(() => {
+      // Local settings cleanup must not surface an unhandled tab-removal error.
+    });
   });
 }
 
@@ -278,6 +299,7 @@ async function sendToChatTab(tabId, payload) {
     throw new Error(
       `Could not reach the chat page (${injectErr.message || 'injection failed'}). ` +
       'Refresh the tab and try again.',
+      { cause: injectErr },
     );
   }
 
@@ -389,7 +411,11 @@ async function connectNativeHost(options = {}) {
 
     const timer = setTimeout(() => {
       resolvePendingNative({ ok: false, error: 'Timed out waiting for the native host to start.' });
-      try { port.disconnect(); } catch {}
+      try {
+        port.disconnect();
+      } catch {
+        // The native port may already be disconnected when startup times out.
+      }
     }, NATIVE_HOST_TIMEOUT_MS);
     pendingNativeResolvers.push((value) => { clearTimeout(timer); resolve(value); });
 
@@ -418,7 +444,11 @@ async function connectNativeHost(options = {}) {
       nativeConnecting = false;
       clearTimeout(timer);
       resolve({ ok: false, error: error.message || String(error) });
-      try { port.disconnect(); } catch {}
+      try {
+        port.disconnect();
+      } catch {
+        // Cleanup after a failed postMessage is best-effort.
+      }
     }
   });
 }
@@ -494,7 +524,9 @@ async function openSessionSocket(sessionId) {
         event: msg,
         sessionId: id,
       });
-    } catch {}
+    } catch {
+      // Ignore malformed daemon events rather than interrupting the socket.
+    }
   };
 
   socket.onclose = () => {
@@ -529,7 +561,13 @@ async function reconnectWebSocket(sessionId = null) {
     const id = normalizeSessionId(sessionId);
     clearSessionReconnect(id);
     const entry = sessionSockets.get(id);
-    if (entry?.socket) { try { entry.socket.close(); } catch {} }
+    if (entry?.socket) {
+      try {
+        entry.socket.close();
+      } catch {
+        // Reconnect cleanup is best-effort if the socket is already closed.
+      }
+    }
     sessionSockets.delete(id);
     await openSessionSocket(id);
     return;
@@ -541,7 +579,13 @@ async function reconnectWebSocket(sessionId = null) {
   for (const id of ids) {
     clearSessionReconnect(id);
     const entry = sessionSockets.get(id);
-    if (entry?.socket) { try { entry.socket.close(); } catch {} }
+    if (entry?.socket) {
+      try {
+        entry.socket.close();
+      } catch {
+        // Reconnect cleanup is best-effort if the socket is already closed.
+      }
+    }
     sessionSockets.delete(id);
   }
   for (const id of ids) await openSessionSocket(id);
@@ -592,12 +636,14 @@ async function daemonFetch(path, options = {}, timeoutMs = DAEMON_FETCH_TIMEOUT_
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const error = new Error(data.error || `Daemon HTTP ${res.status}`);
-      if (data.status) error.code = data.status;
+      if (data.status) Object.assign(error, { code: data.status });
       throw error;
     }
     return data;
   } catch (err) {
-    if (controller.signal.aborted) throw new Error(`Daemon request timed out: ${path}`);
+    if (controller.signal.aborted) {
+      throw new Error(`Daemon request timed out: ${path}`, { cause: err });
+    }
     throw err;
   } finally {
     clearTimeout(timeout);
@@ -756,9 +802,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       case 'CHECK_STATUS': {
         // If native host should be available but we have no token, reconnect first
-        const s = await getSettings();
+        let s = await getSettings();
         if (s.nativeHostAvailable && !s.token) {
-          await connectNativeHost();
+          const native = await connectNativeHost();
+          if (!native.ok) {
+            throw new Error(`Native host connection failed: ${native.error || 'unknown error'}`);
+          }
+          s = await getSettings();
+          if (!s.token) throw new Error('Native host connected but did not provide a daemon token.');
         }
         const sessionId = await resolveSessionId(message, sender, s);
         await ensureWebSocket(sessionId);
@@ -788,9 +839,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }),
         }, executionTransportTimeout(commandTimeout));
         if (!resultMatchesCommand(result, correlation, correlation.idempotencyKey, sessionId)) {
-          const error = new Error('Daemon returned a result that does not match this command session, turn, sequence and idempotency key.');
-          error.code = 'result_mismatch';
-          throw error;
+          throw Object.assign(
+            new Error('Daemon returned a result that does not match this command session, turn, sequence and idempotency key.'),
+            { code: 'result_mismatch' },
+          );
         }
         sendResponse({ ok: true, result, sessionId });
         return;
@@ -806,12 +858,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             `/api/exec/result?sessionId=${encodeURIComponent(sessionId)}&idempotencyKey=${encodeURIComponent(correlation.idempotencyKey || '')}`,
           );
         } catch (error) {
-          if (error.code !== 'not_ready') throw error;
+          if (/** @type {{ code?: string }} */ (error).code !== 'not_ready') throw error;
         }
         if (result && !resultMatchesCommand(result, correlation, correlation.idempotencyKey, sessionId)) {
-          const mismatch = new Error('Retrieved daemon result does not match this command correlation.');
-          mismatch.code = 'result_mismatch';
-          throw mismatch;
+          throw Object.assign(
+            new Error('Retrieved daemon result does not match this command correlation.'),
+            { code: 'result_mismatch' },
+          );
         }
         sendResponse({ ok: true, result, sessionId });
         return;
@@ -939,11 +992,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       default:
         sendResponse({ ok: false, error: `Unknown message type: ${message?.type}` });
     }
-  })().catch((err) => sendResponse({
-    ok: false,
-    error: err.message || String(err),
-    ...(err.code ? { code: err.code } : {}),
-  }));
+  })().catch((err) => {
+    const code = /** @type {{ code?: string }} */ (err).code;
+    return sendResponse({
+      ok: false,
+      error: err.message || String(err),
+      ...(code ? { code } : {}),
+    });
+  });
 
   return true;
 });

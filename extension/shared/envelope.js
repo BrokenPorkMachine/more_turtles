@@ -20,6 +20,18 @@ export function makeId(prefix = 't') {
   return `${prefix}-${random}`;
 }
 
+/**
+ * @param {{
+ *   cmd?: string,
+ *   command?: string,
+ *   reason?: string,
+ *   cwd?: string | null,
+ *   timeoutMs?: number | null,
+ *   turnId?: string | null,
+ *   seq?: number | null,
+ *   idempotencyKey?: string | null,
+ * }} [options]
+ */
 export function makeCommandEnvelope({
   cmd,
   command,

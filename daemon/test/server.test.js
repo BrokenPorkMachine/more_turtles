@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createDaemonServer } from '../src/server.js';
-import { encodeFrame, decodeFrames } from '../src/ws.js';
+import { decodeFrames } from '../src/ws.js';
 import { AuditLog } from '../src/audit.js';
 import { CheckpointManager } from '../src/checkpoints.js';
 
@@ -86,6 +86,10 @@ test('GET /api/status returns session info', async () => {
     assert.equal(res.status, 200);
     assert.ok(typeof res.body.cwd === 'string');
     assert.equal(res.body.busy, false);
+    assert.equal(res.body.audit, null, 'status works when no audit log is configured');
+    assert.deepEqual(res.body.resultStore, {
+      failures: 0, lastError: null, lastFailureAt: null,
+    }, 'status includes in-memory result-store health');
   });
 });
 
@@ -282,7 +286,9 @@ test('WebSocket /ws accepts with valid token and broadcasts exec events', async 
               if (msg.type === 'exec:end' && gotExecStart) {
                 finish(null);
               }
-            } catch {}
+            } catch {
+              // Ignore non-text or malformed WebSocket frames.
+            }
           }
         }
       });
@@ -413,6 +419,14 @@ test('non-executed results still echo exact request correlation', async () => {
     assert.equal(blocked.body.seq, correlation.seq);
     assert.equal(blocked.body.idempotencyKey, correlation.idempotencyKey);
 
+    const recoveredBlocked = await req('GET',
+      `${baseUrl}/api/exec/result?sessionId=correlation-blocked&idempotencyKey=blocked-step-4`);
+    assert.equal(recoveredBlocked.status, 200);
+    assert.equal(recoveredBlocked.body.sessionId, correlation.sessionId);
+    assert.equal(recoveredBlocked.body.turnId, correlation.turnId);
+    assert.equal(recoveredBlocked.body.seq, correlation.seq);
+    assert.equal(recoveredBlocked.body.idempotencyKey, correlation.idempotencyKey);
+
     const approval = await req('POST', `${baseUrl}/api/exec`, {
       sessionId: 'correlation-approval',
       turnId: 'turn-approval',
@@ -515,7 +529,101 @@ test('terminal results can be recovered by session and idempotency key', async (
   });
 });
 
-test('idempotency fingerprints canonical cwd and session cwd epoch', async () => {
+test('completed idempotent results survive a session reset and daemon restart without re-executing', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'turtles-result-restart-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const config = {
+    host: '127.0.0.1',
+    port: 0,
+    token: TEST_TOKEN,
+    workspaceRoot: dir,
+    defaultTimeoutMs: 10_000,
+    maxOutputBytes: 32_768,
+    checkpointsEnabled: false,
+    resultStorePath: path.join(dir, 'results.json'),
+  };
+  const body = {
+    command: 'echo persisted >> result-runs.txt',
+    sessionId: 'restart-recovery',
+    turnId: 'restart-turn',
+    seq: 1,
+    idempotencyKey: 'restart-key',
+  };
+
+  let daemon = createDaemonServer(config);
+  let addr = await daemon.listen();
+  let executed;
+  try {
+    const reset = await req('POST', `http://127.0.0.1:${addr.port}/api/session/reset`, {
+      sessionId: body.sessionId, cwd: dir,
+    });
+    assert.equal(reset.status, 200);
+    executed = await req('POST', `http://127.0.0.1:${addr.port}/api/exec`, body);
+    assert.equal(executed.body.status, 'completed');
+    assert.equal(executed.body.exitCode, 0);
+  } finally {
+    await daemon.close();
+  }
+
+  daemon = createDaemonServer(config);
+  addr = await daemon.listen();
+  try {
+    const recovered = await req('GET',
+      `http://127.0.0.1:${addr.port}/api/exec/result?sessionId=restart-recovery&idempotencyKey=restart-key`);
+    assert.equal(recovered.status, 200);
+    assert.equal(recovered.body.runId, executed.body.runId);
+
+    const replayed = await req('POST', `http://127.0.0.1:${addr.port}/api/exec`, body);
+    assert.equal(replayed.status, 200);
+    assert.equal(replayed.body.idempotencyReplay, true);
+    assert.equal(replayed.body.runId, executed.body.runId);
+    assert.equal(fs.readFileSync(path.join(dir, 'result-runs.txt'), 'utf8').trim(), 'persisted');
+  } finally {
+    await daemon.close();
+  }
+});
+
+test('result-store failures stay fail-open and retain in-memory replay', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'turtles-result-failure-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const blocker = path.join(dir, 'blocker');
+  fs.writeFileSync(blocker, 'a file where the result-store directory should be');
+  const daemon = createDaemonServer({
+    host: '127.0.0.1',
+    port: 0,
+    token: TEST_TOKEN,
+    workspaceRoot: dir,
+    defaultTimeoutMs: 10_000,
+    checkpointsEnabled: false,
+    resultStorePath: path.join(blocker, 'results.json'),
+  });
+  if (typeof daemon.idempotency.logger === 'function') daemon.idempotency.logger = () => {};
+  const addr = await daemon.listen();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  try {
+    const body = {
+      command: 'echo result-store-survives', sessionId: 'result-store-failure',
+      idempotencyKey: 'failure-key',
+    };
+    const executed = await req('POST', `${baseUrl}/api/exec`, body);
+    assert.equal(executed.status, 200);
+    assert.equal(executed.body.status, 'completed');
+    assert.match(executed.body.stdout, /result-store-survives/);
+
+    const replayed = await req('POST', `${baseUrl}/api/exec`, body);
+    assert.equal(replayed.body.idempotencyReplay, true);
+    assert.equal(replayed.body.runId, executed.body.runId);
+    assert.equal(daemon.executor.getHistory(body.sessionId).length, 1);
+
+    const status = await req('GET', `${baseUrl}/api/status`);
+    assert.ok(status.body.resultStore.failures >= 1);
+    assert.ok(status.body.resultStore.lastError);
+  } finally {
+    await daemon.close();
+  }
+});
+
+test('idempotency fingerprints canonical cwd across session cwd changes', async () => {
   await withServer(async (baseUrl) => {
     const body = {
       command: 'pwd', sessionId: 'cwd-fingerprint', turnId: 'cwd-turn',

@@ -4,6 +4,24 @@ import { createSessionScope } from './shared/session-ui.js';
 
 const $ = (id) => document.getElementById(id);
 
+/**
+ * @param {string} id
+ * @returns {HTMLInputElement}
+ */
+const input = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id));
+
+/**
+ * @param {string} id
+ * @returns {HTMLSelectElement}
+ */
+const select = (id) => /** @type {HTMLSelectElement} */ (document.getElementById(id));
+
+/**
+ * @param {string} id
+ * @returns {HTMLButtonElement}
+ */
+const button = (id) => /** @type {HTMLButtonElement} */ (document.getElementById(id));
+
 let currentStatus = null;
 const sessionScope = createSessionScope(sendBg);
 let currentSessionId = 'default';
@@ -11,6 +29,8 @@ let panelWindowId = null;
 let manualTurnId = null;
 let manualSeq = 0;
 let logSessionId = null;
+let activityView = 'history';
+let activityLoadSeq = 0;
 
 function renderSessionDisplay() {
   const el = $('session-display');
@@ -96,6 +116,20 @@ function updateWsBadge(connected) {
   badge.classList.toggle('ok', Boolean(connected));
 }
 
+function updateStorageHealth(status) {
+  const el = $('storage-health');
+  const auditFailures = Number(status?.audit?.failures) || 0;
+  const resultFailures = Number(status?.resultStore?.failures) || 0;
+  const warnings = [];
+  if (auditFailures > 0) warnings.push(`audit writes failing (${auditFailures})`);
+  if (resultFailures > 0) warnings.push(`result-store writes failing (${resultFailures})`);
+  const healthReported = Boolean(status?.audit || status?.resultStore);
+  el.textContent = warnings.length
+    ? `Storage warning: ${warnings.join('; ')}`
+    : healthReported ? 'Storage: healthy' : 'Storage: unknown';
+  el.classList.toggle('err', warnings.length > 0);
+}
+
 function updateNativeStatus(available) {
   const dot = $('native-dot');
   const label = $('native-label');
@@ -105,6 +139,114 @@ function updateNativeStatus(available) {
   } else {
     dot.classList.remove('ok');
     label.textContent = 'Native Host: not installed — run install/install.sh';
+  }
+}
+
+function formatActivityTime(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'time unavailable';
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function addActivityText(parent, className, text) {
+  const el = document.createElement('div');
+  el.className = className;
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+function renderActivityRows(items, view) {
+  const list = $('activity-list');
+  list.replaceChildren();
+  if (!items.length) {
+    addActivityText(list, 'activity-empty', view === 'history'
+      ? 'No commands have run in this session yet.'
+      : view === 'checkpoints' ? 'No checkpoints are available for this session.' : 'No safety events recorded yet.');
+    return;
+  }
+
+  for (const item of items) {
+    const row = document.createElement('article');
+    row.className = 'activity-item';
+    if (view === 'checkpoints') {
+      const top = document.createElement('div');
+      top.className = 'activity-item-top';
+      addActivityText(top, 'activity-title', item.command || 'Workspace snapshot');
+      addActivityText(top, 'activity-time', formatActivityTime(item.createdAt));
+      row.append(top);
+      addActivityText(row, 'activity-meta', `${item.fileCount ?? item.files?.length ?? 0} files · ${item.bytes ?? 0} bytes · ${item.base || 'base unavailable'}`);
+      if (item.truncated) addActivityText(row, 'activity-warning', 'Snapshot is partial because size limits were reached.');
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.className = 'btn btn-restore';
+      restore.textContent = 'Restore this checkpoint';
+      restore.addEventListener('click', async () => {
+        const detail = `${item.command || 'Workspace snapshot'}\n${item.createdAt ? formatActivityTime(item.createdAt) : ''}\n${item.base || ''}\n\nThis restores saved files and removes files added since the snapshot. Continue?`;
+        if (!window.confirm(detail)) return;
+        restore.disabled = true;
+        restore.textContent = 'Restoring…';
+        try {
+          const result = await sendScopedBg('ROLLBACK', { checkpointId: item.id, confirmed: true, cwd: item.base });
+          if (!result.result?.ok) throw new Error(result.result?.error || 'Restore failed.');
+          setConnMessage(`Checkpoint restored (${result.result.restored ?? 'files'} files).`);
+          await refreshAll();
+          await loadActivity();
+        } catch (error) {
+          setConnMessage(error.message, true);
+          restore.disabled = false;
+          restore.textContent = 'Restore this checkpoint';
+        }
+      });
+      row.append(restore);
+    } else {
+      const title = item.command || (item.type === 'approval' ? item.reason : 'Safety event');
+      const top = document.createElement('div');
+      top.className = 'activity-item-top';
+      addActivityText(top, 'activity-title', title || 'Command');
+      addActivityText(top, `activity-status ${item.status || item.safety?.decision || ''}`, item.status || item.safety?.decision || item.type || 'event');
+      row.append(top);
+      const when = item.startedAt || item.ts;
+      const details = [formatActivityTime(when)];
+      if (Number.isFinite(Number(item.exitCode))) details.push(`exit ${item.exitCode}`);
+      if (Number.isFinite(Number(item.durationMs))) details.push(`${item.durationMs} ms`);
+      if (item.cwd) details.push(item.cwd);
+      if (item.safety?.reason || item.reason) details.push(item.safety?.reason || item.reason);
+      addActivityText(row, 'activity-meta', details.join(' · '));
+      if (item.checkpointId) addActivityText(row, 'activity-meta', `Checkpoint: ${item.checkpointId}`);
+      if (view === 'history' && item.command) {
+        const useCommand = document.createElement('button');
+        useCommand.type = 'button';
+        useCommand.className = 'btn-mini activity-use-command';
+        useCommand.textContent = 'Load into command box';
+        useCommand.addEventListener('click', () => {
+          input('manual-cmd-input').value = item.command;
+          input('manual-cmd-input').focus();
+        });
+        row.append(useCommand);
+      }
+    }
+    list.append(row);
+  }
+}
+
+async function loadActivity() {
+  const seq = ++activityLoadSeq;
+  const list = $('activity-list');
+  list.replaceChildren();
+  addActivityText(list, 'activity-empty', 'Loading…');
+  try {
+    const type = activityView === 'history' ? 'GET_HISTORY'
+      : activityView === 'checkpoints' ? 'GET_CHECKPOINTS' : 'GET_AUDIT';
+    const result = await sendScopedBg(type, activityView === 'audit' ? { limit: 100 } : {});
+    if (seq !== activityLoadSeq) return;
+    const items = activityView === 'history' ? [...(result.history || [])].reverse()
+      : activityView === 'checkpoints' ? result.checkpoints : result.entries;
+    renderActivityRows(items || [], activityView);
+  } catch (error) {
+    if (seq !== activityLoadSeq) return;
+    list.replaceChildren();
+    addActivityText(list, 'activity-empty activity-error', error.message || 'Could not load session activity.');
   }
 }
 
@@ -125,10 +267,10 @@ async function refreshAll() {
 
   const { settings, wsConnected } = await sendScopedBg('GET_SETTINGS');
   if (seq !== refreshSeq) return;
-  $('daemon-url').value = settings.daemonUrl || 'http://127.0.0.1:47391';
-  $('daemon-token').value = settings.token || '';
-  $('mode-select').value = settings.mode || 'autonomous';
-  $('max-turns').value = settings.maxTurns || 20;
+  input('daemon-url').value = settings.daemonUrl || 'http://127.0.0.1:47391';
+  input('daemon-token').value = settings.token || '';
+  select('mode-select').value = settings.mode || 'autonomous';
+  input('max-turns').value = settings.maxTurns || 20;
   updateWsBadge(wsConnected);
   updateNativeStatus(Boolean(settings.nativeHostAvailable));
 
@@ -138,20 +280,25 @@ async function refreshAll() {
     currentStatus = res.status;
     $('conn-dot').classList.add('ok');
     $('cwd-display').textContent = res.status.cwd;
+    $('run-display').textContent = res.status.activeRun?.command || '(idle)';
     updateWsBadge(res.wsConnected);
+    updateStorageHealth(res.status);
     setConnMessage(`Connected (${res.status.platform} · ${res.status.shell})`);
+    void loadActivity();
   } catch (err) {
     if (seq !== refreshSeq) return;
     currentStatus = null;
     $('conn-dot').classList.remove('ok');
     $('cwd-display').textContent = '(disconnected)';
+    $('run-display').textContent = '(unknown)';
+    updateStorageHealth(null);
     setConnMessage(err.message, true);
   }
 }
 
-$('connect-native-btn').addEventListener('click', async () => {
-  $('connect-native-btn').disabled = true;
-  $('connect-native-btn').textContent = 'Connecting…';
+button('connect-native-btn').addEventListener('click', async () => {
+  button('connect-native-btn').disabled = true;
+  button('connect-native-btn').textContent = 'Connecting…';
   try {
     const res = await sendBg({ type: 'CONNECT_NATIVE_HOST' });
     if (res.ok) {
@@ -166,8 +313,8 @@ $('connect-native-btn').addEventListener('click', async () => {
   } catch (err) {
     setConnMessage(err.message, true);
   } finally {
-    $('connect-native-btn').disabled = false;
-    $('connect-native-btn').textContent = 'Auto-Connect';
+    button('connect-native-btn').disabled = false;
+    button('connect-native-btn').textContent = 'Auto-Connect';
   }
 });
 
@@ -175,8 +322,8 @@ $('save-conn-btn').addEventListener('click', async () => {
   try {
     await sendScopedBg('SAVE_SETTINGS', {
       patch: {
-        daemonUrl: $('daemon-url').value.trim() || 'http://127.0.0.1:47391',
-        token: $('daemon-token').value.trim(),
+        daemonUrl: input('daemon-url').value.trim() || 'http://127.0.0.1:47391',
+        token: input('daemon-token').value.trim(),
       },
     });
     await refreshAll();
@@ -189,20 +336,20 @@ $('refresh-btn').addEventListener('click', () => {
   refreshAll();
 });
 
-$('mode-select').addEventListener('change', async () => {
-  await sendScopedBg('SAVE_SETTINGS', { patch: { mode: $('mode-select').value } });
+select('mode-select').addEventListener('change', async () => {
+  await sendScopedBg('SAVE_SETTINGS', { patch: { mode: select('mode-select').value } });
 });
 
-$('max-turns').addEventListener('change', async () => {
-  const val = Math.max(1, Math.min(100, Number($('max-turns').value) || 20));
-  $('max-turns').value = val;
+input('max-turns').addEventListener('change', async () => {
+  const val = Math.max(1, Math.min(100, Number(input('max-turns').value) || 20));
+  input('max-turns').value = String(val);
   await sendScopedBg('SAVE_SETTINGS', { patch: { maxTurns: val } });
 });
 
 $('kill-btn').addEventListener('click', async () => {
   try {
     const res = await sendScopedBg('KILL_SESSION', { pauseLoop: true });
-    $('mode-select').value = 'paused';
+    select('mode-select').value = 'paused';
     appendLog(`\n[KILL SWITCH] ${res.result?.killed ? 'Active process terminated' : 'Loop paused'}\n`);
   } catch (err) {
     setConnMessage(err.message, true);
@@ -222,13 +369,13 @@ $('reset-session-btn').addEventListener('click', async () => {
   }
 });
 
-$('launch-task-btn').addEventListener('click', async () => {
-  const goal = $('task-input').value.trim();
+button('launch-task-btn').addEventListener('click', async () => {
+  const goal = input('task-input').value.trim();
   if (!goal) {
     setConnMessage('Enter a task description first.', true);
     return;
   }
-  $('launch-task-btn').disabled = true;
+  button('launch-task-btn').disabled = true;
   try {
     // Resolve once, then pin every operation to this exact tab/session. A tab
     // switch between calls aborts instead of resetting or injecting elsewhere.
@@ -237,12 +384,12 @@ $('launch-task-btn').addEventListener('click', async () => {
     currentStatus = statusRes.status;
     await sendBg({
       type: 'SAVE_SETTINGS', sessionId: target.sessionId,
-      patch: { turnCount: 0, mode: $('mode-select').value },
+      patch: { turnCount: 0, mode: select('mode-select').value },
     });
     await sendBg({ type: 'RESET_CHAT_STATE', target });
     const prompt = `${buildAgentSystemPrompt({
       ...currentStatus,
-      maxTurns: Math.max(1, Math.min(100, Number($('max-turns').value) || 20)),
+      maxTurns: Math.max(1, Math.min(100, Number(input('max-turns').value) || 20)),
     })}\n\nUser Task:\n${goal}`;
     const delivered = await sendBg({
       type: 'SEND_TO_CHATGPT_TAB',
@@ -256,7 +403,7 @@ $('launch-task-btn').addEventListener('click', async () => {
   } catch (err) {
     setConnMessage(err.message, true);
   } finally {
-    $('launch-task-btn').disabled = false;
+    button('launch-task-btn').disabled = false;
   }
 });
 
@@ -264,11 +411,24 @@ $('clear-log-btn').addEventListener('click', () => {
   $('terminal-log').textContent = '';
 });
 
+document.querySelectorAll('[data-activity]').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    activityView = tab.dataset.activity;
+    document.querySelectorAll('[data-activity]').forEach((other) => {
+      const active = other === tab;
+      other.classList.toggle('active', active);
+      other.setAttribute('aria-selected', String(active));
+    });
+    loadActivity();
+  });
+});
+$('refresh-activity-btn').addEventListener('click', loadActivity);
+
 $('manual-cmd-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const cmd = $('manual-cmd-input').value.trim();
+  const cmd = input('manual-cmd-input').value.trim();
   if (!cmd) return;
-  $('manual-cmd-input').value = '';
+  input('manual-cmd-input').value = '';
   manualTurnId ||= makeId('manual-turn');
   manualSeq += 1;
   const correlation = {
@@ -313,19 +473,23 @@ chrome.runtime.onMessage.addListener((message) => {
   } else if (message?.type === 'SETTINGS_UPDATED') {
     if (message.sessionId && message.sessionId !== currentSessionId) return;
     const patch = message.patch || message.settings || {};
-    if (patch.mode !== undefined) $('mode-select').value = patch.mode;
-    if (patch.maxTurns !== undefined) $('max-turns').value = patch.maxTurns;
+    if (patch.mode !== undefined) select('mode-select').value = patch.mode;
+    if (patch.maxTurns !== undefined) input('max-turns').value = patch.maxTurns;
   } else if (message?.type === 'DAEMON_EVENT' && message.event) {
     if (message.sessionId && message.sessionId !== currentSessionId) return;
     const { type, payload } = message.event;
     if (type === 'exec:start') {
+      $('run-display').textContent = payload.command || '(running)';
       appendLog(`\n$ ${payload.command}\n`);
     } else if (type === 'exec:output') {
       appendLog(payload.chunk);
     } else if (type === 'exec:end') {
+      $('run-display').textContent = '(idle)';
       if (payload.cwd) $('cwd-display').textContent = payload.cwd;
       appendLog(`\n[exit ${payload.exitCode} · ${payload.durationMs}ms]\n`);
+      void loadActivity();
     } else if (type === 'exec:kill') {
+      $('run-display').textContent = '(idle)';
       appendLog('\n[KILLED BY USER]\n');
     } else if (type === 'session:reset') {
       if (payload.cwd) $('cwd-display').textContent = payload.cwd;

@@ -11,7 +11,9 @@ const unixInstaller = path.join(repoRoot, 'install', 'install.sh');
 const powerShellInstaller = path.join(repoRoot, 'install', 'install.ps1');
 const manifestTemplate = path.join(repoRoot, 'extension', 'native-host', 'com.turtles.agent.json.template');
 const hasBash = fs.existsSync('/bin/bash');
-const unixSkip = hasBash ? false : 'bash is required';
+const unixSkip = process.platform === 'win32'
+  ? 'Unix installer tests require a Unix host'
+  : hasBash ? false : 'bash is required';
 
 function specialComponent(windows = false) {
   if (windows) return "repo $cash `tick` 100% & 'single'";

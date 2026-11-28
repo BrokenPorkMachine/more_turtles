@@ -26,7 +26,7 @@ function createHarness({
   fetchImpl = null,
   realTimers = false,
 } = {}) {
-  const store = { ...stored };
+  const store = /** @type {Record<string, unknown>} */ ({ ...stored });
   const listeners = { onMessage: [] };
   const tabEvents = { onActivated: [], onUpdated: [] };
   const messages = [];
@@ -59,7 +59,7 @@ function createHarness({
     },
     scripting: {
       executeScript: async (args) => { injected.push(args); },
-      insertCSS: async (_args) => {},
+      insertCSS: async () => {},
     },
     sidePanel: { open: async () => {} },
   };
@@ -87,6 +87,8 @@ function createHarness({
     constructor(url) {
       this.url = url;
       this.readyState = 0;
+      /** @type {(() => void) | null} */
+      this.onopen = null;
       FakeWebSocket.instances.push(this);
     }
     close() { this.readyState = 3; }
@@ -218,6 +220,16 @@ test('concurrent native startup callers share one connection and wait for ready'
   assert.equal(connections, 1);
   assert.equal(port.sent.filter((message) => message.type === 'start').length, 1);
   assert.equal(h.store.token, 'native-token');
+});
+
+test('CHECK_STATUS surfaces native startup errors instead of masking them as a missing token', async () => {
+  const h = createHarness({
+    stored: { nativeHostAvailable: true, token: '' },
+    connectNative: () => { throw new Error('Native host not installed'); },
+  });
+  const result = await h.send({ type: 'CHECK_STATUS' });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Native host connection failed: Native host not installed/);
 });
 
 test('content scripts cannot invoke privileged native or rollback actions', async () => {

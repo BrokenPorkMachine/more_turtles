@@ -26,17 +26,23 @@ export class AuditLog {
     };
     const dir = path.dirname(this.logPath);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    try { fs.chmodSync(dir, 0o700); } catch {}
+    try { fs.chmodSync(dir, 0o700); } catch {
+      // Best-effort permission hardening; append still reports any real I/O failure.
+    }
     if (fs.existsSync(this.logPath)) {
       const stat = fs.statSync(this.logPath);
-      try { fs.chmodSync(this.logPath, 0o600); } catch {}
+      try { fs.chmodSync(this.logPath, 0o600); } catch {
+        // Best-effort permission hardening; the active log may be externally managed.
+      }
       if (stat.size >= this.maxBytes) {
         fs.rmSync(`${this.logPath}.1`, { force: true });
         fs.renameSync(this.logPath, `${this.logPath}.1`);
       }
     }
     fs.appendFileSync(this.logPath, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
-    try { fs.chmodSync(this.logPath, 0o600); } catch {}
+    try { fs.chmodSync(this.logPath, 0o600); } catch {
+      // Best-effort permission hardening; append already succeeded.
+    }
     return entry;
   }
 

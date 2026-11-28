@@ -14,6 +14,18 @@ const SOURCE = fs.readFileSync(path.join(HERE, '..', 'content.js'), 'utf8')
   .replace(/await import\(\s*chrome\.runtime\.getURL\('([^']+)'\)\s*\)/g, "await __importTurtles('$1')")
   .replace(/\n\}\)\(\);\s*$/, '\nwindow.__turtlesTest = { process: processLatestAssistantMessage, state };\n})();\n');
 
+/**
+ * @typedef {object} ContentHarnessOptions
+ * @property {string} [conversation]
+ * @property {boolean} [deliveryConfirmed]
+ * @property {(request: {
+ *   sessionId: string,
+ *   turnId: string | null,
+ *   seq: number | null,
+ *   idempotencyKey: string | null,
+ * }) => Record<string, unknown> | Promise<Record<string, unknown>>} [execImpl]
+ */
+
 function element(tagName = 'div') {
   const el = {
     tagName: tagName.toUpperCase(),
@@ -40,7 +52,8 @@ function element(tagName = 'div') {
   return el;
 }
 
-async function createContentHarness({ execImpl, conversation = 'one' } = {}) {
+/** @param {ContentHarnessOptions} [options] */
+async function createContentHarness({ execImpl, conversation = 'one', deliveryConfirmed = true } = {}) {
   let conversationKey = conversation;
   const submissions = [];
   const execCalls = [];
@@ -134,8 +147,8 @@ async function createContentHarness({ execImpl, conversation = 'one' } = {}) {
     getConversationKey: () => conversationKey,
     submitText: async (_adapter, _win, _doc, text) => {
       submissions.push(text);
-      composer.value = '';
-      return { submitted: true, deliveryConfirmed: true };
+      composer.value = deliveryConfirmed ? '' : text;
+      return { submitted: true, deliveryConfirmed };
     },
   };
   const modules = {
@@ -187,6 +200,29 @@ test('content delivers one correlated result and ignores duplicate WebSocket com
   assert.equal(h.submissions.length, 1);
 });
 
+test('content does not automatically resend an unconfirmed result delivery', async () => {
+  const h = await createContentHarness({ deliveryConfirmed: false });
+  h.setCommand('echo unconfirmed');
+  await h.process();
+
+  const card = [...h.state.cardsByKey.values()][0];
+  assert.equal(h.execCalls.length, 1);
+  assert.equal(h.submissions.length, 1);
+  assert.equal(card.done, true);
+  assert.equal(card.autoSubmitted, true);
+  assert.equal(card.deliveryStatus, 'unconfirmed');
+
+  h.listeners[0]({ type: 'DAEMON_EVENT', event: { type: 'exec:end', payload: {
+    sessionId: 'tab-1', runId: 'run-1', status: 'completed', exitCode: 0,
+    turnId: h.execCalls[0].turnId, seq: h.execCalls[0].seq,
+    idempotencyKey: h.execCalls[0].idempotencyKey,
+  } } });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(h.submissions.length, 1);
+  assert.equal(card.deliveryStatus, 'unconfirmed');
+});
+
 test('content rejects stale correlation without injecting a result', async () => {
   const h = await createContentHarness({
     execImpl: async (request) => ({
@@ -204,6 +240,7 @@ test('content rejects stale correlation without injecting a result', async () =>
 });
 
 test('a pending result is not injected after conversation navigation', async () => {
+  /** @type {((result: Record<string, unknown>) => void) | undefined} */
   let finish;
   const h = await createContentHarness({
     execImpl: () => new Promise((resolve) => { finish = resolve; }),
@@ -213,6 +250,7 @@ test('a pending result is not injected after conversation navigation', async () 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(h.execCalls.length, 1);
   h.navigate('different-conversation');
+  assert.ok(finish, 'command completion resolver was not initialized');
   finish({
     status: 'completed', exitCode: 0, stdout: 'done', runId: 'pending-run',
     sessionId: 'tab-1', turnId: h.execCalls[0].turnId,

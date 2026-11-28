@@ -41,7 +41,7 @@ const PATTERNS = [
 // Match assignment keys in shell snippets, JSON objects and YAML mappings.
 // Values are parsed separately so quotes, escapes and whitespace can be
 // handled without brittle nested regular expressions.
-const ASSIGNMENT_START_RE = /(?:^|(?<=[;&|{}\[\s,(]))((?:export[ \t]+)?)((?:--)?(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[A-Za-z_][A-Za-z0-9_.-]*))([ \t]*[:=][ \t]*)/gim;
+const ASSIGNMENT_START_RE = /(?:^|(?<=[;&|{}[\s,(]))((?:export[ \t]+)?)((?:--)?(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[A-Za-z_][A-Za-z0-9_.-]*))([ \t]*[:=][ \t]*)/gim;
 const SECRET_KEY_RE = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)/i;
 
 function isSensitiveKey(key) {
@@ -596,8 +596,11 @@ export class StreamRedactor {
  * stdout/stderr and must return `{ text, truncated }`. Redaction metadata is
  * retained even when truncation removes the evidence, and the truncated text
  * is redacted once more defensively.
+ *
+ * @param {{ truncate?: (text: string) => { text: string, truncated: boolean } }} [options]
  */
-export function redactResult(result, { truncate } = {}) {
+export function redactResult(result, options = {}) {
+  const { truncate } = options;
   const redactField = (value, allowTruncation) => {
     const redacted = redactSecrets(value || '');
     if (!allowTruncation || typeof truncate !== 'function') {

@@ -17,12 +17,9 @@
  *                     { type: "stopped" }
  */
 
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 
 // ── Resolve daemon src relative to this file ──────────────────────────────────
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

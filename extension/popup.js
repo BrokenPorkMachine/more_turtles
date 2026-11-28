@@ -1,6 +1,19 @@
 import { createSessionScope } from './shared/session-ui.js';
 
 const $ = (id) => document.getElementById(id);
+
+/**
+ * @param {string} id
+ * @returns {HTMLInputElement}
+ */
+const input = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id));
+
+/**
+ * @param {string} id
+ * @returns {HTMLSelectElement}
+ */
+const select = (id) => /** @type {HTMLSelectElement} */ (document.getElementById(id));
+
 const sessionScope = createSessionScope(sendBg);
 let currentSessionId = 'default';
 let popupWindowId = null;
@@ -49,16 +62,20 @@ async function refresh() {
   if (seq !== refreshSeq) return;
   const { settings } = await sendScopedBg('GET_SETTINGS');
   if (seq !== refreshSeq) return;
-  $('token').value = settings.token || '';
-  $('url').value = settings.daemonUrl || 'http://127.0.0.1:47391';
-  $('mode').value = settings.mode || 'autonomous';
+  input('token').value = settings.token || '';
+  input('url').value = settings.daemonUrl || 'http://127.0.0.1:47391';
+  select('mode').value = settings.mode || 'autonomous';
 
   try {
     const res = await sendScopedBg('CHECK_STATUS');
     if (seq !== refreshSeq) return;
     $('dot').classList.add('ok');
     $('status').classList.remove('err');
-    $('status').textContent = `Connected · ${currentSessionId} · cwd: ${res.status.cwd}`;
+    const healthWarnings = [];
+    if (res.status.audit?.failures) healthWarnings.push(`audit errors: ${res.status.audit.failures}`);
+    if (res.status.resultStore?.failures) healthWarnings.push(`result-store errors: ${res.status.resultStore.failures}`);
+    $('status').textContent = `Connected · ${currentSessionId} · cwd: ${res.status.cwd}`
+      + (healthWarnings.length ? ` · ${healthWarnings.join(' · ')}` : '');
   } catch (err) {
     if (seq !== refreshSeq) return;
     $('dot').classList.remove('ok');
@@ -70,22 +87,22 @@ async function refresh() {
 $('save-btn').addEventListener('click', async () => {
   await sendScopedBg('SAVE_SETTINGS', {
     patch: {
-      token: $('token').value.trim(),
-      daemonUrl: $('url').value.trim() || 'http://127.0.0.1:47391',
-      mode: $('mode').value,
+      token: input('token').value.trim(),
+      daemonUrl: input('url').value.trim() || 'http://127.0.0.1:47391',
+      mode: select('mode').value,
     },
   });
   await refresh();
 });
 
-$('mode').addEventListener('change', async () => {
-  await sendScopedBg('SAVE_SETTINGS', { patch: { mode: $('mode').value } });
+select('mode').addEventListener('change', async () => {
+  await sendScopedBg('SAVE_SETTINGS', { patch: { mode: select('mode').value } });
 });
 
 $('kill-btn').addEventListener('click', async () => {
   try {
     await sendScopedBg('KILL_SESSION', { pauseLoop: true });
-    $('mode').value = 'paused';
+    select('mode').value = 'paused';
     $('status').textContent = 'Kill switch triggered; loop paused.';
   } catch (err) {
     $('status').classList.add('err');
@@ -112,7 +129,7 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message?.type !== 'SETTINGS_UPDATED') return;
   if (message.sessionId && message.sessionId !== sessionScope.current) return;
   const patch = message.patch || message.settings || {};
-  if (patch.mode !== undefined) $('mode').value = patch.mode;
+  if (patch.mode !== undefined) select('mode').value = patch.mode;
 });
 
 if (chrome.tabs?.onActivated) {

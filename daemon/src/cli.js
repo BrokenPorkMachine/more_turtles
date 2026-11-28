@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
 import path from 'node:path';
-import { loadOrCreateConfig, generateToken, getDefaultConfigPath } from './config.js';
+import { loadOrCreateConfig, rotateConfigToken, getDefaultConfigPath } from './config.js';
 import { createDaemonServer } from './server.js';
 import { AuditLog } from './audit.js';
 import { CheckpointManager } from './checkpoints.js';
@@ -26,6 +25,10 @@ function parseArgs(argv) {
       opts.auditLogPath = path.resolve(argv[++i]);
     } else if (arg === '--checkpoint-dir' && argv[i + 1]) {
       opts.checkpointRoot = path.resolve(argv[++i]);
+    } else if (arg === '--result-store' && argv[i + 1]) {
+      opts.resultStorePath = argv[++i];
+    } else if (arg === '--no-result-store') {
+      opts.resultStorePath = null;
     } else if (arg === '--help' || arg === '-h') {
       opts.help = true;
     }
@@ -53,24 +56,15 @@ Options:
   --checkpoints         Enable snapshots (default)
   --audit-log <path>    Override the JSONL audit log location
   --checkpoint-dir <p>  Override the checkpoint storage directory
+  --result-store <path> Override durable completed-result storage (default: results.json)
+  --no-result-store     Disable durable completed-result storage
   -h, --help            Show help
 `);
   process.exit(0);
 }
 
 if (args.rotateToken) {
-  const cfgPath = getDefaultConfigPath();
-  if (fs.existsSync(cfgPath)) {
-    let existing = {};
-    try {
-      existing = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    } catch {
-      existing = {};
-    }
-    existing.token = generateToken();
-    fs.mkdirSync(path.dirname(cfgPath), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(cfgPath, JSON.stringify(existing, null, 2), { mode: 0o600 });
-  }
+  rotateConfigToken(getDefaultConfigPath());
 }
 
 const config = loadOrCreateConfig({
@@ -80,6 +74,7 @@ const config = loadOrCreateConfig({
   checkpointsEnabled: args.checkpointsEnabled,
   auditLogPath: args.auditLogPath,
   checkpointRoot: args.checkpointRoot,
+  resultStorePath: args.resultStorePath,
 });
 config.audit = new AuditLog(config.auditLogPath);
 config.checkpoints = new CheckpointManager({

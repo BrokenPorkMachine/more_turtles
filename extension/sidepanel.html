@@ -43,7 +43,12 @@
       <span>CWD:</span>
       <code id="cwd-display">(disconnected)</code>
     </div>
+    <div class="meta-line">
+      <span>Run:</span>
+      <code id="run-display">(idle)</code>
+    </div>
     <div id="conn-msg" class="status-msg"></div>
+    <div id="storage-health" class="status-msg"></div>
   </section>
 
   <section class="card">
@@ -83,6 +88,21 @@
       <input id="manual-cmd-input" type="text" placeholder="Run local command (e.g. pwd)" />
       <button type="submit" class="btn btn-secondary">Run</button>
     </form>
+  </section>
+
+  <section class="card activity-card">
+    <div class="activity-header">
+      <span class="section-title">Session Activity</span>
+      <button id="refresh-activity-btn" class="btn-mini" type="button">Refresh</button>
+    </div>
+    <div class="activity-tabs" role="tablist" aria-label="Session activity">
+      <button class="activity-tab active" id="activity-history-tab" type="button" role="tab" aria-selected="true" data-activity="history">Runs</button>
+      <button class="activity-tab" id="activity-checkpoints-tab" type="button" role="tab" aria-selected="false" data-activity="checkpoints">Checkpoints</button>
+      <button class="activity-tab" id="activity-audit-tab" type="button" role="tab" aria-selected="false" data-activity="audit">Safety log</button>
+    </div>
+    <div id="activity-list" class="activity-list" role="tabpanel" aria-live="polite">
+      <div class="activity-empty">Loading session activity…</div>
+    </div>
   </section>
 
   <script type="module" src="sidepanel.js"></script>

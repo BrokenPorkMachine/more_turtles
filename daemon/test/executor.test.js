@@ -332,7 +332,11 @@ test('kill switch force-terminates descendants that ignore SIGTERM', async () =>
   } catch (error) {
     assert.equal(error.code, 'ESRCH');
   } finally {
-    try { process.kill(childPid, 'SIGKILL'); } catch {}
+    try {
+      process.kill(childPid, 'SIGKILL');
+    } catch {
+      // Best-effort cleanup: the process may already have exited.
+    }
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

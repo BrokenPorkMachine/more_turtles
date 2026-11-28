@@ -1,4 +1,5 @@
 node_modules/
+coverage/
 extension/native-host/host-wrapper.sh
 extension/native-host/host-wrapper.bat
 *.log

@@ -7,6 +7,15 @@ import { redactSecrets } from './redaction.js';
 const DEFAULT_EXCLUDE = new Set(['.git', 'node_modules', '.turtles-agent', 'dist', 'build']);
 const CHECKPOINT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
+/**
+ * @typedef {object} CheckpointOptions
+ * @property {string} [base]
+ * @property {string} [sessionId]
+ * @property {string | null} [runId]
+ * @property {string} [command]
+ * @property {string | null} [cwd]
+ */
+
 async function mapLimit(items, limit, fn) {
   const results = new Array(items.length);
   let next = 0;
@@ -114,6 +123,7 @@ export class CheckpointManager {
     return { ok: true, id, fileCount: files.length, bytes: totalBytes, truncated, base };
   }
 
+  /** @param {CheckpointOptions} [options] */
   create({ base, sessionId = 'default', runId = null, command = '', cwd = null } = {}) {
     const resolvedBase = path.resolve(base || cwd || process.cwd());
     try {
@@ -141,14 +151,18 @@ export class CheckpointManager {
       this._prune();
       return this._result(id, files, totalBytes, truncated, resolvedBase);
     } catch (error) {
-      try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}
+      try {
+        fs.rmSync(stage, { recursive: true, force: true });
+      } catch {
+        // Best-effort staging cleanup must not hide the original creation error.
+      }
       return { ok: false, error: `Checkpoint creation failed: ${error.message}` };
     }
   }
 
   async _walkAsync(base) {
     const collect = async (dir) => {
-      let entries = [];
+      let entries;
       try {
         entries = (await fs.promises.readdir(dir, { withFileTypes: true }))
           .sort((a, b) => a.name.localeCompare(b.name));
@@ -198,6 +212,7 @@ export class CheckpointManager {
     return { files, totalBytes, truncated };
   }
 
+  /** @param {CheckpointOptions} [options] */
   async createAsync({ base, sessionId = 'default', runId = null, command = '', cwd = null } = {}) {
     const resolvedBase = path.resolve(base || cwd || process.cwd());
     try {

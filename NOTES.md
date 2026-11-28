@@ -156,3 +156,52 @@ Log of what was tried, what failed, what worked, and why. Newest entries at the 
 - Test: daemon/test/audit-failure.test.js builds an unwritable audit path (a file where a directory is needed) and runs a real command through a real daemon. The command completes, the failure is counted, and the first failure is logged.
 - Method that worked: an edit script that asserts the exact content of every target line first and writes nothing if any assertion fails, with edits applied from the highest line number down so earlier line numbers stay valid. Lines masked by the bridge (executor.js 218 and 362) were never touched.
 - Not done yet: expose getHealth in /api/status so the extension and users can see it.
+
+## 2026-11-27 - Reliability pass completed
+
+### Static checks and CI
+- Started from a green baseline: 260 passed, 2 PowerShell-only tests skipped on macOS.
+- Cleared all 49 ESLint findings without disabling rules: best-effort catches now explain why errors are ignored, unused code/imports are gone, caught errors retain causes, and DOM/storage accesses use precise casts or guards.
+- Cleared all 65 checkJs diagnostics with JSDoc shapes and narrowing rather than blanket suppressions. `npm run lint` and `npm run typecheck` are now hard gates.
+- Added `npm run check` (lint, types, all tests, sandbox smoke) and `.github/workflows/ci.yml`: tests on macOS/Linux with Node 20.19 and 24, quality/smoke on Ubuntu, and a dedicated Windows PowerShell-installer job.
+- Unix installer tests now explicitly skip on Windows even when Git Bash is present, so the Windows job exercises PowerShell instead of running Unix path assumptions.
+
+### Audit and result-store health
+- `/api/status` now includes `audit` and `resultStore` health (`failures`, `lastError`, `lastFailureAt`). The popup and Side Panel show failure counts without exposing error text.
+- Audit writes remain fail-open; a broken audit path cannot stop terminal work, but failures are counted and logged at a bounded rate.
+
+### Durable completed results
+- Added an optional versioned JSON result store to `IdempotencyStore`; the CLI/config default is `~/.turtles-agent/results.json`, configurable with `--result-store` and disableable with `--no-result-store`.
+- Completed, already-redacted results are atomically written (0600, fsync, rename) before the execution call returns. They survive daemon recreation and retain fingerprint conflict protection. In-flight promises, busy results and confirmation prompts are never persisted.
+- Storage is bounded by 500 entries, five-minute TTL and a configurable 25 MiB default (`maxResultStoreBytes`). Oldest entries are evicted first.
+- Persistence is fail-open: filesystem/serialization failures keep the completed result replayable in memory and appear in status health. Oversized/non-JSON results remain memory-only and are excluded from disk accounting.
+- MCP idempotency remains process-local and does not use the daemon result file.
+
+### Parser, adapter and transport hardening
+- Bare legacy JSON now executes only when it is the entire trimmed assistant reply and has a non-empty `reason`. Prose-wrapped examples, multiple bare objects, cwd-only payloads and untagged raw-markdown JSON fences no longer auto-execute. Explicit command fences, whole-message v2 envelopes, DOM compatibility fallback and manual Run JSON remain supported.
+- Added a regression proving an unconfirmed result delivery is not automatically resent, plus adapter tests for composer insertion, missing composers, malformed local-model responses, aborts and bounded HTTP errors.
+- MCP fixes: notifications no longer receive invalid responses, numeric/string cancellation IDs no longer collide, notification executions cannot be cancelled accidentally, non-Error/circular results become tool errors, and oversized stdio lines recover without dropping or misreading the next message.
+- Added focused WebSocket tests for masked/extended frames, split/coalesced input, ping/pong, close idempotency, malformed messages, backpressure and buffer limits. Targeted coverage reached 98.62% lines for `ws.js` and 93.48% for `mcp.js`.
+
+### Verification and remaining limits
+- `npm run check` passes on the final tree: lint clean, checkJs clean, 332 tests discovered / 330 passed / 0 failed / 2 skipped, then the isolated parallel smoke test passed in about 1.2 seconds.
+- The two local skips are PowerShell parser/WhatIf tests because PowerShell is not installed on this Mac; the new Windows CI job is configured to run them on Windows.
+- The smoke test used only its temporary sandbox daemon/config/workspace; it did not target the live launchd daemon.
+- Still intentionally not durable: in-flight execution across a crash. The HTTP execution model remains synchronous, and full Windows daemon-runtime validation still needs a Windows host. Monolith splitting was not pursued because the functional reliability backlog is complete and the new gates now protect future refactors.
+- No commit was created; the working tree contains the completed changes plus the previously untracked `eslint.config.js` and `tsconfig.json`, now intended to be committed with the CI workflow and new tests.
+
+## 2026-11-27 - Live ChatGPT 2026 DOM compatibility and audit
+
+- User symptom: automatic command detection and result submission failed on current ChatGPT, while manual Run JSON executed successfully.
+- Confirmed current DOM changes: assistant/user role attributes are absent; turns use `data-chatgpt-search-unit-key` `:a`/`:u` suffixes and screen-reader labels; code blocks use CodeMirror 6; the composer uses `role="textbox"`; the send button may be a localized `button[type="submit"][aria-label]`; ChatGPT requires a composed `input` event to enable sending.
+- Added role-aware turn detection, CodeMirror command reconstruction with live-editor anchors, role-textbox composer support, composed `beforeinput`/`input` events, scoped/current send-button lookup, Enter fallback, and confirmation checks that stop duplicate retries.
+- Audit caught an incomplete first pass: two checkJs errors and helper-only tests. Fixed the types and wired realistic regressions for modern turns, CodeMirror extraction/security, scoped send, composed events, retained-composer confirmation and keyboard fallback.
+- Native status errors are no longer masked by the generic missing-token message.
+- Final `npm run check`: lint clean, checkJs clean, 339 tests discovered / 337 passed / 0 failed / 2 macOS PowerShell skips, isolated smoke passed.
+
+### Follow-up audit fixes
+- Live DOM snapshot showed the actual assistant wrapper contains hidden role headings and a `data-markdown-text-style="assistant-message"` body. Bare parsing now uses that body, so valid bare JSON is recognized without weakening the whole-reply rule.
+- Current composer is ProseMirror inside a form with no persistent send button while empty. Added a one-time native `form.requestSubmit()` fallback after button/Enter attempts, with duplicate-send confirmation tests.
+- Persistence audit found and fixed five issues: NUL-ambiguous session/key collisions (version-2 tuple keys), missing correlation on recovered early results, process-local cwd epochs breaking restart replay, unsafe/non-atomic token rotation, and missing parent-directory fsync after atomic renames.
+- Added regressions for each persistence finding and for hidden-heading bare JSON plus ProseMirror form submission.
+- Final gate after audit fixes: 344 tests discovered / 342 passed / 0 failed / 2 macOS PowerShell skips; lint, checkJs and isolated smoke all pass.

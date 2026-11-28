@@ -65,9 +65,7 @@ function readJsonBody(req) {
       if (total > MAX_BODY_BYTES) {
         tooLarge = true;
         chunks.length = 0;
-        const error = new Error('Request body too large');
-        error.status = 413;
-        reject(error);
+        reject(Object.assign(new Error('Request body too large'), { status: 413 }));
         req.resume();
         return;
       }
@@ -98,6 +96,8 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
   const wsHub = new WebSocketHub();
   const idempotency = new IdempotencyStore({
     ttlMs: DEFAULT_IDEMPOTENCY_TTL_MS,
+    resultStorePath: config.resultStorePath || null,
+    maxStoreBytes: config.maxResultStoreBytes,
     resolveRequest: (request) => executor.prepareExecutionRequest(request),
   });
 
@@ -176,7 +176,11 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
       }
 
       if (req.method === 'GET' && pathname === '/api/status') {
-        sendJson(res, 200, executor.getStatus(sessionId), origin);
+        sendJson(res, 200, {
+          ...executor.getStatus(sessionId),
+          audit: executor.audit?.getHealth?.() ?? null,
+          resultStore: idempotency.getHealth(),
+        }, origin);
         return;
       }
 
@@ -196,7 +200,9 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
           sessionId: body.sessionId || sessionId,
         });
         executionRequest = request;
-        const { result } = await idempotency.run(request, () => executor.execute(request));
+        const { result } = await idempotency.run(request, async () => (
+          correlateExecutionResult(await executor.execute(request), request)
+        ));
         const correlated = correlateExecutionResult(result, request);
         const statusCode = correlated.status === 'busy' ? 409 : 200;
         sendJson(res, statusCode, correlated, origin);
@@ -257,17 +263,18 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
 
       sendJson(res, 404, { error: 'Not found' }, origin);
     } catch (err) {
-      if (err.code === 'idempotency_conflict') {
+      const error = /** @type {Error & { code?: string, status?: number }} */ (err);
+      if (error.code === 'idempotency_conflict') {
         sendJson(res, 409, {
           ...(executionRequest
-            ? correlateExecutionResult({ status: err.code }, executionRequest)
-            : { status: err.code }),
-          error: err.message,
+            ? correlateExecutionResult({ status: error.code }, executionRequest)
+            : { status: error.code }),
+          error: error.message,
         }, origin);
         return;
       }
-      const code = err.status || (err.message === 'Invalid JSON body' || err.message === 'JSON body must be an object' ? 400 : 500);
-      sendJson(res, code, { error: err.message }, origin);
+      const code = error.status || (error.message === 'Invalid JSON body' || error.message === 'JSON body must be an object' ? 400 : 500);
+      sendJson(res, code, { error: error.message }, origin);
     }
   });
 

@@ -1,5 +1,10 @@
 (async () => {
-  if (window.__turtlesContentInitialized) return;
+  const contentWindow = /** @type {Window & {
+    __turtlesContentInitialized?: boolean,
+    __turtlesContentBuild?: string,
+  } } */ (window);
+  if (contentWindow.__turtlesContentInitialized) return;
+  const CONTENT_BUILD = '2026-11-28.4';
 
   const protocol = await import(chrome.runtime.getURL('shared/protocol.js'));
   const adapters = await import(chrome.runtime.getURL('shared/adapters.js'));
@@ -65,7 +70,7 @@
         }
         if (!res?.ok) {
           const error = new Error(res?.error || 'Extension request failed');
-          if (res?.code) error.code = res.code;
+          if (res?.code) Object.assign(error, { code: res.code });
           reject(error);
           return;
         }
@@ -127,7 +132,8 @@
   }
 
   function getMessageKey(messageEl, idx) {
-    const attrId = messageEl.getAttribute('data-message-id')
+    const attrId = messageEl.getAttribute('data-chatgpt-search-unit-key')
+      || messageEl.getAttribute('data-message-id')
       || messageEl.closest('[data-testid]')?.getAttribute('data-testid');
     if (attrId) return attrId;
     return `msg-${idx}-${hashString((messageEl.textContent || '').slice(0, 120))}`;
@@ -173,6 +179,7 @@
       cmdCount += extractCommandsFromMessageDom(msgs[idx]).length;
     }
     el.textContent = [
+      `build: ${CONTENT_BUILD}`,
       `site: ${adapter.id}`,
       `messages: ${msgs.length}`,
       `commands: ${cmdCount}`,
@@ -185,9 +192,7 @@
   }
 
   function deliveryError(message, code = 'delivery_failed') {
-    const error = new Error(message);
-    error.code = code;
-    return error;
+    return Object.assign(new Error(message), { code });
   }
 
   function refreshConversationIdentity() {
@@ -264,7 +269,9 @@
       }
       return adapters.submitText(adapter, window, document, text, autoSubmit);
     });
-    state.composerQueue = operation.catch(() => {});
+    state.composerQueue = operation.catch(() => {
+      // Keep the queue usable; the original operation still rejects to its caller.
+    });
     return operation;
   }
 
@@ -318,7 +325,9 @@
         // before asking the user to intervene.
         if (automatic) {
           setTimeout(() => {
-            confirmDeliverySettled(cardState).catch(() => {});
+            confirmDeliverySettled(cardState).catch(() => {
+              // The delayed confirmation is best-effort; manual re-send remains available.
+            });
           }, 1200);
         }
       }
@@ -474,7 +483,7 @@
     });
 
     hud.querySelector('#turtles-run-json').addEventListener('click', async () => {
-      const input = hud.querySelector('#turtles-cmd-input');
+      const input = /** @type {HTMLInputElement | null} */ (hud.querySelector('#turtles-cmd-input'));
       const raw = (input?.value || '').trim();
       if (!raw) {
         setStatusLine('Paste a command JSON object first.', true);
@@ -602,7 +611,11 @@
       if (aRect.top < bottomLimit) bottomLimit = Math.min(bottomLimit, aRect.top - 12);
     }
     if (rect.bottom > bottomLimit || rect.top < viewportOffsetTop) {
-      try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {}
+      try {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      } catch {
+        // Scrolling is best-effort if the card was detached during layout.
+      }
     }
   }
 
@@ -645,7 +658,7 @@
     card.querySelector('.turtles-card-cmd code').textContent =
       (cmdObj.cwd ? `[cwd: ${cmdObj.cwd}] ` : '') + cmdObj.cmd;
     if (cmdObj.reason) {
-      const r = card.querySelector('.turtles-card-reason');
+      const r = /** @type {HTMLElement} */ (card.querySelector('.turtles-card-reason'));
       r.style.display = 'block';
       r.textContent = cmdObj.reason;
     }
@@ -683,9 +696,10 @@
   }
 
   function correlationError() {
-    const error = new Error('Discarded a daemon result that does not match this command session, turn, sequence and idempotency key.');
-    error.code = 'result_mismatch';
-    return error;
+    return Object.assign(
+      new Error('Discarded a daemon result that does not match this command session, turn, sequence and idempotency key.'),
+      { code: 'result_mismatch' },
+    );
   }
 
   function updateCardButtons(cardState, buttons) {
@@ -894,7 +908,9 @@
           const delay = Math.max(0, retryItem.nextAttemptAt - Date.now());
           cardState.outputEl.textContent += `\n[Retry ${retryItem.attempts}/${state.queue.maxRetries} in ${Math.round(delay / 1000)}s]`;
           setTimeout(() => {
-            executeCard(cardState, { confirmed, autoSubmitResult }).catch(() => {});
+            executeCard(cardState, { confirmed, autoSubmitResult }).catch(() => {
+              // The retry updates the card with any terminal failure.
+            });
           }, delay);
         }
         updateCardButtons(cardState, [
@@ -968,7 +984,9 @@
     if (streamRetryTimer) return;
     streamRetryTimer = setTimeout(() => {
       streamRetryTimer = null;
-      processLatestAssistantMessage().catch(() => {});
+      processLatestAssistantMessage().catch(() => {
+        // A later scan can retry after the streaming UI settles.
+      });
     }, 600);
   }
 
@@ -1166,7 +1184,8 @@
 
   // Only mark initialised once the message listener exists. If boot fails
   // early, an on-demand re-injection from the background can recover.
-  window.__turtlesContentInitialized = true;
+  contentWindow.__turtlesContentInitialized = true;
+  contentWindow.__turtlesContentBuild = CONTENT_BUILD;
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'SESSION_RESET') {
       if (message.sessionId && message.sessionId !== state.sessionId) return;
@@ -1200,7 +1219,11 @@
       state.wsConnected = Boolean(message.connected);
       if (state.wsConnected) {
         for (const cardState of state.cardsByKey.values()) {
-          if (!cardState.done) recoverCardResult(cardState).catch(() => {});
+          if (!cardState.done) {
+            recoverCardResult(cardState).catch(() => {
+              // Recovery is best-effort; the normal HTTP retry path remains available.
+            });
+          }
         }
       }
       renderHud();
@@ -1300,7 +1323,7 @@
     const relevant = mutations.some((m) => {
       const nodes = [m.target, ...(m.addedNodes || []), ...(m.removedNodes || [])];
       return nodes.some((n) => {
-        const el = n?.nodeType === 1 ? n : n?.parentElement;
+        const el = n?.nodeType === 1 ? /** @type {Element} */ (n) : n?.parentElement;
         if (!el) return false;
         if (el.closest?.('#turtles-hud') || el.closest?.('.turtles-exec-card')) return false;
         return true;
@@ -1334,6 +1357,8 @@
     refreshConversationIdentity();
     placeHud();
     if (state.busy) return;
-    processLatestAssistantMessage().catch(() => {});
+    processLatestAssistantMessage().catch(() => {
+      // Polling is a safety net; the next interval will scan again.
+    });
   }, 2000);
 })();

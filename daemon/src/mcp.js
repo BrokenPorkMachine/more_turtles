@@ -2,7 +2,6 @@
 // Minimal MCP stdio server exposing the guarded Turtles executor as tools.
 // Transport: newline-delimited JSON-RPC 2.0 on stdin/stdout.
 
-import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TerminalExecutor } from './executor.js';
 import { loadOrCreateConfig, DEFAULT_IDEMPOTENCY_TTL_MS } from './config.js';
@@ -119,8 +118,10 @@ export function createMcpHandler({ executor }) {
           // tier commands must be approved through the trusted extension UI.
           confirmed: false,
         });
-        const { result } = await idempotency.run(request, () => executor.execute(request));
-        return correlateExecutionResult(result, request);
+        const { result } = await idempotency.run(request, async () => (
+          correlateExecutionResult(await executor.execute(request), request)
+        ));
+        return result;
       }
       case 'status':
         return executor.getStatus(args.sessionId || 'default');
@@ -158,12 +159,12 @@ export function createMcpHandler({ executor }) {
       return errorResult(null, -32600, 'Invalid JSON-RPC request id.');
     }
     if (message.params !== undefined && (!message.params || typeof message.params !== 'object' || Array.isArray(message.params))) {
-      return errorResult(isNotification ? null : id, -32602, 'Params must be an object.');
+      return isNotification ? null : errorResult(id, -32602, 'Params must be an object.');
     }
     const params = message.params || {};
 
     if (method === 'notifications/cancelled') {
-      const call = activeCalls.get(String(params.requestId));
+      const call = activeCalls.get(params.requestId);
       if (call) executor.killSession(call);
       return null;
     }
@@ -171,33 +172,33 @@ export function createMcpHandler({ executor }) {
     if (method === 'ping') return isNotification ? null : okResult(id, {});
     if (method === 'initialize') {
       const requested = params.protocolVersion;
-      return okResult(id, {
+      return isNotification ? null : okResult(id, {
         protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.has(requested) ? requested : PROTOCOL_VERSION,
         capabilities: { tools: {} },
         serverInfo: SERVER_INFO,
       });
     }
-    if (method === 'tools/list') return okResult(id, { tools: TOOLS });
+    if (method === 'tools/list') return isNotification ? null : okResult(id, { tools: TOOLS });
     if (method === 'tools/call') {
       if (typeof params.name !== 'string' || !params.name) {
-        return errorResult(id, -32602, 'Tool name must be a non-empty string.');
+        return isNotification ? null : errorResult(id, -32602, 'Tool name must be a non-empty string.');
       }
       if (params.arguments !== undefined && (!params.arguments || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) {
-        return errorResult(id, -32602, 'Tool arguments must be an object.');
+        return isNotification ? null : errorResult(id, -32602, 'Tool arguments must be an object.');
       }
       const args = params.arguments || {};
-      const callId = String(id);
-      if (params.name === 'exec') activeCalls.set(callId, args.sessionId || 'default');
+      const callId = isNotification ? null : id;
+      if (params.name === 'exec' && callId !== null) activeCalls.set(callId, args.sessionId || 'default');
       try {
         const value = await callTool(params.name, args);
-        return okResult(id, toolPayload(value));
+        return isNotification ? null : okResult(id, toolPayload(value));
       } catch (err) {
-        return okResult(id, {
-          content: [{ type: 'text', text: err.message || String(err) }],
+        return isNotification ? null : okResult(id, {
+          content: [{ type: 'text', text: err?.message || String(err) }],
           isError: true,
         });
       } finally {
-        activeCalls.delete(callId);
+        if (callId !== null) activeCalls.delete(callId);
       }
     }
     return isNotification ? null : errorResult(id, -32601, `Method not found: ${method}`);
@@ -220,6 +221,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const handler = createMcpHandler({ executor });
   const maxLineBytes = 1024 * 1024;
   let buffer = '';
+  let discardingOversizedLine = false;
 
   const handleLine = async (line) => {
     if (!line.trim()) return;
@@ -236,19 +238,31 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
 
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk) => {
-    buffer += chunk;
-    if (Buffer.byteLength(buffer, 'utf8') > maxLineBytes) {
-      process.stdout.write(`${JSON.stringify(errorResult(null, -32700, 'Input line too large'))}\n`);
-      buffer = '';
-      return;
+    if (discardingOversizedLine) {
+      const newline = chunk.indexOf('\n');
+      if (newline < 0) return;
+      chunk = chunk.slice(newline + 1);
+      discardingOversizedLine = false;
     }
+
+    buffer += chunk;
     let newline;
     while ((newline = buffer.indexOf('\n')) >= 0) {
       const line = buffer.slice(0, newline).replace(/\r$/, '');
       buffer = buffer.slice(newline + 1);
+      if (Buffer.byteLength(line, 'utf8') > maxLineBytes) {
+        process.stdout.write(`${JSON.stringify(errorResult(null, -32700, 'Input line too large'))}\n`);
+        continue;
+      }
       void handleLine(line).catch((error) => {
         process.stdout.write(`${JSON.stringify(errorResult(null, -32603, error.message || String(error)))}\n`);
       });
+    }
+
+    if (Buffer.byteLength(buffer, 'utf8') > maxLineBytes) {
+      process.stdout.write(`${JSON.stringify(errorResult(null, -32700, 'Input line too large'))}\n`);
+      buffer = '';
+      discardingOversizedLine = true;
     }
   });
 

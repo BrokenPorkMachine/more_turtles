@@ -384,8 +384,14 @@ export class TerminalExecutor extends EventEmitter {
       // built-in tree-kill fallback until Windows Job Objects are introduced.
       spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
         windowsHide: true, stdio: 'ignore',
-      }).on('error', () => {});
-      try { child.kill('SIGTERM'); } catch {}
+      }).on('error', () => {
+        // Best-effort tree kill; the direct child signal below is the fallback.
+      });
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // The child may already have exited.
+      }
       return;
     }
     const sendSignal = (sig) => {
@@ -395,14 +401,20 @@ export class TerminalExecutor extends EventEmitter {
         try {
           process.kill(-pid, 0);
           process.kill(-pid, sig);
-        } catch {}
+        } catch {
+          // The process group may already be gone.
+        }
         return;
       }
       if (run?.finalized || child?.exitCode !== null && child?.exitCode !== undefined) return;
       try {
         process.kill(-pid, sig);
       } catch {
-        try { child.kill(sig); } catch {}
+        try {
+          child.kill(sig);
+        } catch {
+          // The child may have exited between the group and direct signals.
+        }
       }
     };
 
@@ -517,7 +529,9 @@ export class TerminalExecutor extends EventEmitter {
     // Reserve the session before asynchronous checkpoint I/O. Without this,
     // two same-session requests can both pass the busy check while snapshotting
     // and then overwrite each other's activeRun when they spawn.
+    /** @type {(record: unknown) => void} */
     let completeRun;
+    // Promise executors run synchronously, so the resolver is ready before this run is used.
     const run = {
       runId,
       command,
@@ -594,7 +608,7 @@ export class TerminalExecutor extends EventEmitter {
         if (session.history.length > MAX_HISTORY_PER_SESSION) session.history.shift();
       }
       this.emit('exec:end', record);
-      run.complete?.(record);
+      run.complete(record);
       return record;
     }
 
@@ -632,7 +646,11 @@ export class TerminalExecutor extends EventEmitter {
       try {
         fs.writeFileSync(scriptPath, wrappedScript, { mode: 0o600 });
       } catch (error) {
-        try { fs.rmSync(scriptPath, { force: true }); } catch {}
+        try {
+          fs.rmSync(scriptPath, { force: true });
+        } catch {
+          // Best-effort cleanup must not hide the original write failure.
+        }
         return this._preSpawnFailure(run, session, error, checkpoint);
       }
     }
@@ -672,7 +690,11 @@ export class TerminalExecutor extends EventEmitter {
           stdio: ['ignore', 'pipe', 'pipe'],
         });
       } catch (error) {
-        try { fs.rmSync(scriptPath, { force: true }); } catch {}
+        try {
+          fs.rmSync(scriptPath, { force: true });
+        } catch {
+          // Best-effort cleanup must not hide the original spawn failure.
+        }
         resolve(this._preSpawnFailure(run, session, error, checkpoint));
         return;
       }
@@ -752,8 +774,16 @@ export class TerminalExecutor extends EventEmitter {
           // Ignore cwd read errors
         }
 
-        try { fs.rmSync(scriptPath, { force: true }); } catch {}
-        try { fs.rmSync(cwdFilePath, { force: true }); } catch {}
+        try {
+          fs.rmSync(scriptPath, { force: true });
+        } catch {
+          // Temporary-file cleanup is best effort after the command has ended.
+        }
+        try {
+          fs.rmSync(cwdFilePath, { force: true });
+        } catch {
+          // Temporary-file cleanup is best effort after the command has ended.
+        }
 
         if (run.cwdEpoch === (session.cwdEpoch || 0)) {
           session.cwd = nextCwd;
@@ -837,7 +867,7 @@ export class TerminalExecutor extends EventEmitter {
         }
 
         this.emit('exec:end', record);
-        run.complete?.(record);
+        run.complete(record);
         resolve(record);
       };
 

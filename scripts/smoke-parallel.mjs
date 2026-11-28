@@ -21,16 +21,10 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const daemonCli = path.join(repoRoot, 'daemon', 'src', 'cli.js');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Quote characters are built from char codes so the quoting below stays readable
-// and free of escape sequences.
-const DQ = String.fromCharCode(34);
-const SQ = String.fromCharCode(39);
-const BS = String.fromCharCode(92);
-
 function quoteShell(value) {
-  if (process.platform === 'win32') return DQ + value.split(DQ).join(DQ + DQ) + DQ;
+  if (process.platform === 'win32') return `"${value.replaceAll('"', '""')}"`;
   // POSIX: close the quote, add an escaped quote, reopen the quote.
-  return SQ + value.split(SQ).join(SQ + BS + SQ + SQ) + SQ;
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 async function readJson(response) {
@@ -109,8 +103,13 @@ function freePort() {
     const probe = net.createServer();
     probe.once('error', reject);
     probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close((error) => (error ? reject(error) : resolve(port)));
+      const address = probe.address();
+      if (!address || typeof address === 'string') {
+        probe.close();
+        reject(new Error('Port probe did not return a TCP address'));
+        return;
+      }
+      probe.close((error) => (error ? reject(error) : resolve(address.port)));
     });
   });
 }
@@ -131,8 +130,8 @@ async function waitForHealth(baseUrl, hasExited, timeoutMs = 10_000) {
 }
 
 async function stopChild(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once('exit', resolve));
+  if (child.exitCode !== null || child.signalCode !== null) return;
   child.kill('SIGTERM');
   const force = setTimeout(() => child.kill('SIGKILL'), 5000);
   await exited;
@@ -147,6 +146,7 @@ async function startSandboxDaemon(root) {
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(workspace, { recursive: true });
   const configPath = path.join(home, '.turtles-agent', 'config.json');
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home, USERPROFILE: home, TURTLES_CONFIG_PATH: configPath };
   delete env.TURTLES_URL;
   delete env.TURTLES_CONFIG;
@@ -171,8 +171,14 @@ async function startSandboxDaemon(root) {
 
     const baseUrl = `http://127.0.0.1:${port}`;
     if (await waitForHealth(baseUrl, () => exit !== null)) {
-      const persisted = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      return { baseUrl, bearer: persisted.token, workspace, stop: () => stopChild(child) };
+      try {
+        const persisted = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        return { baseUrl, bearer: persisted.token, workspace, stop: () => stopChild(child) };
+      } catch (error) {
+        lastFailure = `attempt ${attempt} on port ${port}: daemon config unreadable: ${error.message}`;
+        await stopChild(child);
+        continue;
+      }
     }
     lastFailure = `attempt ${attempt} on port ${port}: ${exit ? `daemon exited (${exit})` : 'no /health within 10s'}${stderr ? `; stderr: ${stderr.trim()}` : ''}`;
     await stopChild(child);

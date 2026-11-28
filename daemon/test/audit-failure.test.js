@@ -63,6 +63,14 @@ test('a broken audit log does not block execution and the failure is counted', a
     assert.ok(health.failures >= 1, 'the swallowed audit failure must be counted');
     assert.ok(health.lastError, 'the last error is retained');
     assert.ok(lines.length >= 1 && /audit log write failed/.test(lines[0]), 'the first failure is logged');
+
+    const statusResponse = await fetch(`http://127.0.0.1:${addr.port}/api/status`, {
+      headers: { Authorization: `Bearer ${pairing}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    const statusBody = await statusResponse.json();
+    assert.equal(statusResponse.status, 200);
+    assert.deepEqual(statusBody.audit, audit.getHealth(), 'status exposes current audit health');
   } finally {
     await daemon.close();
   }

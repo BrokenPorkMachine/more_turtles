@@ -55,6 +55,10 @@ node daemon/src/cli.js --no-checkpoints
 
 # Override trust storage locations
 node daemon/src/cli.js --audit-log ~/.turtles-agent/audit.jsonl --checkpoint-dir ~/.turtles-agent/checkpoints
+
+# Move durable terminal results, or disable persistence for this run
+node daemon/src/cli.js --result-store ~/.turtles-agent/results.json
+node daemon/src/cli.js --no-result-store
 ```
 
 The daemon prints a **Pairing Token** on startup:
@@ -117,6 +121,14 @@ Commands are claimed by their own identity (`cmd` + `idempotencyKey`), not by DO
 
 The HUD shows a live diagnostic line (`site · messages · commands · streaming · session · mode · dispatched · dupes blocked`). Detection uses a debounced MutationObserver plus a 2-second safety poll; if a chat site leaves its "stop generating" button visible after completion, the scan retries every 600 ms instead of giving up. If automatic detection still isn't picking up a reply, paste the command JSON into the **Run JSON** field in the HUD to execute it directly — this bypasses chat DOM detection entirely and still applies all daemon safety checks.
 
+### Automatic loop not firing
+
+1. Reload the extension on `chrome://extensions` after updating it, then refresh the ChatGPT tab. Content scripts already running in old tabs keep their previous code until refresh.
+2. Clear the chat composer before retrying; automatic result delivery intentionally refuses to overwrite a draft.
+3. Confirm the HUD mode is **autonomous**. The diagnostic line should show `messages` greater than zero and `commands` at least one after the reply finishes.
+4. Click **Re-scan Last Message** if the reply was already on screen when the content script started.
+5. If **Run JSON** executes but DOM detection does not, the daemon/token path is working and the HUD counters identify whether message selectors or code-block extraction need attention.
+
 ### Parallel chat windows
 
 Each chat tab gets a daemon session named `tab-<chromeTabId>`. The HUD and Side Panel show that session ID; cwd, history, busy state, mode and turn count are tracked separately. Commands from two chat windows run concurrently, and each window's inline cards only receive its own live output.
@@ -138,7 +150,7 @@ The WebSocket connection is also per session: the daemon filters events by the `
 
 ## How ChatGPT Issues Commands
 
-The parser also accepts **bare JSON** (no fence) when it contains a Turtles marker field such as `reason`, `cwd`, `turnId`, `seq` or `idempotencyKey` — useful when the model ignores the fencing instruction. Ordinary JSON snippets without those markers are never executed. The preferred format is still the fenced block below, since it is unambiguous:
+The parser also accepts **bare legacy command JSON** (no fence) when the entire assistant reply is one command object with a non-empty `reason` — useful when the model ignores the fencing instruction. A whole-message `turtles-v2` envelope is also accepted. JSON embedded in prose, multiple bare objects, cwd-only payloads and untagged `json` fences in raw markdown/local-model output are never executed automatically. The preferred format is still the explicit fenced block below, since it is unambiguous:
 
 ````
 ```turtle-cmd
@@ -236,7 +248,7 @@ All routes except `/health` require `Authorization: Bearer <token>`.
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Liveness check (no auth) |
-| `GET` | `/api/status?sessionId=…` | Session status, cwd, busy flag |
+| `GET` | `/api/status?sessionId=…` | Session status, cwd, busy flag, audit/result-store health |
 | `POST` | `/api/exec` | Run a command |
 | `GET` | `/api/exec/result?sessionId=…&idempotencyKey=…` | Retrieve a retained terminal result (`404` while absent/not ready) |
 | `POST` | `/api/kill` | Kill running command + optionally pause loop |
@@ -263,7 +275,7 @@ All routes except `/health` require `Authorization: Bearer <token>`.
 }
 ```
 
-Results include `redaction`, `checkpointId`, `turnId`, `seq` and `idempotencyKey` so the chat UI can correlate output with the exact step. Idempotency is scoped to the daemon instance, session, canonical cwd, cwd epoch, turn and sequence. Concurrent retries share one execution; reusing a key for different work returns `409 idempotency_conflict` and never returns the old result. Completed results are retained for 5 minutes by default.
+Results include `redaction`, `checkpointId`, `turnId`, `seq` and `idempotencyKey` so the chat UI can correlate output with the exact step. Idempotency is scoped to the daemon's result store, session, canonical cwd, turn and sequence. Concurrent retries share one execution; reusing a key for different work returns `409 idempotency_conflict` and never returns the old result. Completed results are retained for 5 minutes by default and are persisted locally, so recovery and idempotent replay still work after a daemon restart. In-flight commands are never persisted; use `--no-result-store` to keep results in memory only.
 
 ### WebSocket events
 
@@ -307,9 +319,13 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 Rollback refuses to restore paths outside the canonical target base, enforces checkpoint session ownership, rejects unclassified symlinks, preflights every source/target, and stages reversible backups before mutation. It also refuses to run while the owning session is busy and requires `confirmed: true`. Disable snapshots with `--no-checkpoints`. Note that snapshots contain raw file contents (stored locally only) — exclude sensitive directories from your workspace root, or point `--checkpoint-dir` at a protected location.
 
+### Durable terminal results
+
+Completed, already-redacted results are stored in `~/.turtles-agent/results.json` with owner-only permissions and atomic replacement. The store keeps at most 500 entries and 25 MB, evicts the oldest results first, and honors the same five-minute retention window. Persistence is fail-open: a disk error never turns completed terminal work into an error, the result remains replayable in memory, and failures are exposed as `resultStore` health (`failures`, `lastError`, `lastFailureAt`) in `/api/status` and surfaced in the extension UI. The file contains terminal output (not raw audit metadata), so protect it like other local workspace data. Disable it with `--no-result-store`; MCP handlers remain in-memory only.
+
 ### Audit log
 
-`~/.turtles-agent/audit.jsonl` records one JSON object per line: timestamp, session/run IDs, command, cwd, status, safety decision, redaction kinds, checkpoint ID, turn/sequence IDs and a SHA-256 hash of the returned (redacted) output. Raw output is never written to disk. Kills, resets and rollbacks are recorded too. The active segment rotates near 10 MB with one previous segment retained. Query it via `/api/audit`, the MCP `audit` tool, or read the files directly.
+`~/.turtles-agent/audit.jsonl` records one JSON object per line: timestamp, session/run IDs, command, cwd, status, safety decision, redaction kinds, checkpoint ID, turn/sequence IDs and a SHA-256 hash of the returned (redacted) output. Raw output is never written to disk. Kills, resets and rollbacks are recorded too. The active segment rotates near 10 MB with one previous segment retained. Query it via `/api/audit`, the MCP `audit` tool, or read the files directly. Audit writes remain fail-open so a disk problem cannot stop terminal work, but failures are counted and logged; `/api/status` exposes the current `audit` health (`failures`, `lastError`, `lastFailureAt`), and the Side Panel/popup surface failure counts.
 
 ---
 
@@ -334,7 +350,7 @@ Register it with Claude Desktop / Cursor / OpenCode using a command like:
 }
 ```
 
-Tools: `exec`, `status`, `kill`, `reset`, `history`, `audit`, `checkpoints`, `rollback`. All Turtles safety rules, redaction, checkpoints and idempotency apply to MCP calls as well. MCP `exec` cannot self-confirm guarded actions: confirmation-tier commands return `confirmation_required` until run through the trusted extension UI. The `rollback` tool is discoverable but deliberately refuses model-controlled confirmation; perform rollback through a trusted operator/API client.
+Tools: `exec`, `status`, `kill`, `reset`, `history`, `audit`, `checkpoints`, `rollback`. All Turtles safety rules, redaction, checkpoints and idempotency apply to MCP calls as well. MCP result deduplication is process-local and does not use the daemon's persistent result store. MCP `exec` cannot self-confirm guarded actions: confirmation-tier commands return `confirmation_required` until run through the trusted extension UI. The `rollback` tool is discoverable but deliberately refuses model-controlled confirmation; perform rollback through a trusted operator/API client.
 
 ---
 
@@ -342,7 +358,7 @@ Tools: `exec`, `status`, `kill`, `reset`, `history`, `audit`, `checkpoints`, `ro
 
 `extension/shared/adapters.js` provides DOM adapters for **ChatGPT**, **Claude** and **Gemini** (message detection, composer writing and submit-button selection), plus HTTP adapters for **Ollama** and **LM Studio**.
 
-ChatGPT changed its DOM: many replies no longer carry `data-message-author-role="assistant"`. The adapter also recognises `[data-conversation-role="assistant"]`, `[data-markdown-text-style="assistant-message"]` and `li[data-message-role="assistant"]`, climbing to the turn container via `[data-chatgpt-search-unit-key]` / `[data-chatgpt-selection-message-id]` / `article`. Streaming is detected with `[data-is-streaming="true"]`, `[aria-busy="true"]` and the stream-active CSS class, in addition to the stop button. If a future ChatGPT change breaks these, the HUD's `messages: 0` counter identifies the selector stage immediately.
+ChatGPT changed its DOM: many replies no longer carry `data-message-author-role="assistant"`. The adapter also recognises `[data-conversation-role="assistant"]`, `[data-markdown-text-style="assistant-message"]`, `li[data-message-role="assistant"]`, assistant search-unit keys and screen-reader turn labels, climbing to the turn container via `[data-chatgpt-search-unit-key]` / `[data-chatgpt-selection-message-id]` / `article`. Current CodeMirror 6 code blocks are reconstructed from `.cm-content[data-language]` and `.cm-line` nodes, while older `<pre><code>` blocks remain supported. Composer writing supports role-textbox editors and dispatches composed input events; sending recognises current submit buttons as well as legacy test IDs and falls back to one native form submission for ProseMirror composers. Streaming is detected with `[data-is-streaming="true"]`, `[aria-busy="true"]` and the stream-active CSS class, in addition to the stop button. If a future ChatGPT change breaks these, the HUD's `messages: 0` counter identifies the selector stage immediately.
 
 ```js
 import {
@@ -382,7 +398,7 @@ turtles/
 │   │   ├── cli.js          — Daemon CLI entrypoint
 │   │   ├── config.js       — Token/config persistence
 │   │   ├── executor.js     — Shell execution, cwd tracking, kill switch
-│   │   ├── idempotency.js  — Correlated in-flight/result deduplication
+│   │   ├── idempotency.js  — Correlated in-flight deduplication + durable result store
 │   │   ├── safety.js       — Blocklist + confirmation rules
 │   │   ├── redaction.js    — Secret detection + stripping
 │   │   ├── audit.js        — Append-only JSONL audit log
@@ -413,9 +429,19 @@ turtles/
 
 ## Running Tests
 
+The runtime supports Node 20+. The pinned ESLint development tool requires Node 20.19+ (or 22.13+/24+) for `lint`, `typecheck`, and `check`; CI uses compatible versions.
+
 ```bash
-# All unit + integration tests (daemon + extension)
+# Install exact-pinned development tooling (runtime remains dependency-free)
+npm ci --ignore-scripts
+
+# All unit + integration tests (daemon + extension + installers)
 npm test
+
+# Static checks and the full local release gate
+npm run lint
+npm run typecheck
+npm run check
 
 # Individual groups
 npm run test:daemon
@@ -432,12 +458,12 @@ The test enumerator works on Node 20 and Windows without shell glob expansion. T
 
 - The shell safety lexer is conservative, not a full shell parser. Dynamic command names, brace expansion, heredoc bodies and non-shell inline interpreters fail closed. Use literal executable names (`node`, `npm`, `go`, `env node`, or absolute paths); `"$RUNNER"` and `$(command -v ...)` as executable names remain blocked.
 - `--workspace` is a canonical cwd/confirmation boundary, not an OS sandbox. The extension prompts for obvious path-operand escapes, but commands can still access any path the daemon user can access after explicit approval.
-- Execution remains a synchronous HTTP request with a command-sized timeout, not a durable job queue. Correlation and retained-result lookup recover ordinary disconnects, but a content-script reload loses pending card state and a daemon crash can lose in-flight work.
+- Execution remains a synchronous HTTP request with a command-sized timeout, not a durable job queue. Completed results survive daemon restarts, but a content-script reload loses pending card state and a daemon crash can still lose in-flight work.
 - Checkpoint rollback is preflighted and reversible for ordinary filesystem failures, but it is not a transaction across a machine crash; backup directories are retained if recovery itself fails.
-- Windows process-tree termination uses `taskkill /T /F` rather than Job Objects. Windows runtime behavior still requires Windows CI/host validation.
+- Windows process-tree termination uses `taskkill /T /F` rather than Job Objects. The PowerShell installer is exercised in Windows CI; full Windows daemon runtime behavior still requires host validation.
 - Output redaction is bounded and fails closed by suppressing uncertain overlong content; extremely large or unusual secret encodings can require manual review.
 - Extension turn budget and pending cards reset on reload. Audit, checkpoint and idempotency storage are bounded as documented; active daemon sessions are not killed merely because a chat tab closes.
-- Bare JSON in tool output can still be treated as a command if it carries Turtles-specific marker fields; generic `type`, `payload` and `v` fields alone are intentionally ignored.
+- Bare JSON auto-execution is intentionally strict: it must be the whole assistant reply and include `reason`. Use an explicit `turtle-cmd` fence or the HUD's **Run JSON** field for other layouts.
 
 ---
 
@@ -454,7 +480,9 @@ The test enumerator works on Node 20 and Windows without shell glob expansion. T
   "maxCheckpointBytes": 26214400,
   "maxCheckpoints": 10,
   "auditLogPath": "~/.turtles-agent/audit.jsonl",
-  "checkpointRoot": "~/.turtles-agent/checkpoints"
+  "checkpointRoot": "~/.turtles-agent/checkpoints",
+  "resultStorePath": "~/.turtles-agent/results.json",
+  "maxResultStoreBytes": 26214400
 }
 ```
 

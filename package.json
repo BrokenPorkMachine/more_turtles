@@ -6,6 +6,9 @@
   "description": "Chrome Extension + Local Node.js Terminal Bridge enabling ChatGPT to perform autonomous terminal work with safety guardrails and a kill switch.",
   "scripts": {
     "start": "node daemon/src/cli.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:smoke",
     "test": "node scripts/run-tests.mjs",
     "test:daemon": "node scripts/run-tests.mjs daemon",
     "test:ext": "node scripts/run-tests.mjs ext",
