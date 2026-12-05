@@ -90,6 +90,10 @@
       sessionId: state.sessionId || next?.sessionId || 'default',
     };
     state.queue.maxTurns = Number(state.settings.maxTurns) || 20;
+    const turns = Number(state.settings.turnCount);
+    if (Number.isFinite(turns) && turns >= 0) {
+      state.queue.turnCount = Math.floor(turns);
+    }
   }
 
   async function autoConfirmDecision(cmdObj) {
@@ -888,6 +892,60 @@
     }
   }
 
+  async function reconcileCard(cardState, { confirmed = false, autoSubmitResult = true } = {}) {
+    if (cardState.done || cardState.executionInFlight) return;
+    if (state.busy && state.activeRunId && state.cardsByRunId.get(state.activeRunId) !== cardState) {
+      setStatusLine('Another command is already running in this session.', true);
+      return;
+    }
+    cardState.executionInFlight = true;
+    state.busy = true;
+    renderHud();
+    try {
+      cardState.statusEl.textContent = 'Reconciling...';
+      cardState.statusEl.className = 'turtles-card-status status-running';
+      cardState.outputEl.style.display = 'block';
+      cardState.outputEl.textContent += '\n[Reconciliation requested by user]';
+      const { cmdObj, executionKey, correlation } = cardState;
+      const response = await sendBg({
+        type: 'RECONCILE_EXEC',
+        command: cmdObj.cmd,
+        cwd: cmdObj.cwd,
+        timeoutMs: cmdObj.timeoutMs || state.daemonStatus?.defaultTimeoutMs || null,
+        confirmed: Boolean(confirmed),
+        executionId: cardState.executionId || executionKey,
+        ...correlation,
+      });
+      if (response.sessionId !== state.sessionId
+        || !resultMatchesCommand(response.result, correlation, executionKey, state.sessionId)) {
+        throw correlationError();
+      }
+      await completeCard(cardState, response.result, { autoSubmitResult });
+    } catch (err) {
+      if (cardState.done) return;
+      state.busy = false;
+      renderHud();
+      cardState.statusEl.textContent = 'Error';
+      cardState.statusEl.className = 'turtles-card-status status-err';
+      cardState.outputEl.style.display = 'block';
+      cardState.outputEl.textContent += `\n[RECONCILE ERROR] ${err.message}`;
+      updateCardButtons(cardState, [
+        ...(err.code === 'reconciliation_required' ? [{
+          label: 'Reconcile & Run',
+          className: 'turtles-btn-primary',
+          onClick: () => reconcileCard(cardState, { confirmed, autoSubmitResult }),
+        }] : []),
+        {
+          label: 'Send Error to ChatGPT',
+          className: 'turtles-btn-secondary',
+          onClick: () => sendCardError(cardState, err),
+        },
+      ]);
+    } finally {
+      cardState.executionInFlight = false;
+    }
+  }
+
   async function executeCard(cardState, { confirmed = null, autoSubmitResult = true } = {}) {
     if (cardState.done) return;
     if (cardState.executionInFlight) return;
@@ -999,6 +1057,11 @@
             label: 'Retry',
             className: 'turtles-btn-primary',
             onClick: () => executeCard(cardState, { confirmed, autoSubmitResult }),
+          }] : []),
+          ...(err.code === 'reconciliation_required' ? [{
+            label: 'Reconcile & Run',
+            className: 'turtles-btn-primary',
+            onClick: () => reconcileCard(cardState, { confirmed, autoSubmitResult }),
           }] : []),
           {
             label: 'Send Error to ChatGPT',

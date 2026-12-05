@@ -13,7 +13,7 @@ import * as approval from '../shared/approval.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE = fs.readFileSync(path.join(HERE, '..', 'content.js'), 'utf8')
   .replace(/await import\(\s*chrome\.runtime\.getURL\('([^']+)'\)\s*\)/g, "await __importTurtles('$1')")
-  .replace(/\n\}\)\(\);\s*$/, '\nwindow.__turtlesTest = { process: processLatestAssistantMessage, state };\n})();\n');
+  .replace(/\n\}\)\(\);\s*$/, '\nwindow.__turtlesTest = { process: processLatestAssistantMessage, state, noteScanFailure, noteScanSuccess, scheduleScan, isExtensionContextInvalidated };\n})();\n');
 
 /**
  * @typedef {object} ContentHarnessOptions
@@ -57,6 +57,7 @@ function element(tagName = 'div') {
 /** @param {ContentHarnessOptions} [options] */
 async function createContentHarness({
   execImpl,
+  claimImpl,
   conversation = 'one',
   deliveryConfirmed = true,
   storageValues = {},
@@ -119,10 +120,11 @@ async function createContentHarness({
   });
   const hud = element('div');
   hud.querySelectorAll = () => [];
+  const statusLine = element('div');
   const document = {
     body: element('body'),
     title: 'Chat',
-    getElementById: (id) => id === 'turtles-hud' ? hud : null,
+    getElementById: (id) => (id === 'turtles-hud' ? hud : id === 'turtles-status-line' ? statusLine : null),
     querySelector: (selector) => selector === '#prompt-textarea' ? composer : null,
     querySelectorAll: (selector) => {
       if (selector === '[data-message-author-role="assistant"]') return [assistant, ...extraAssistants];
@@ -169,7 +171,10 @@ async function createContentHarness({
           };
           case 'IS_ACTION_APPROVED': return { ok: true, approved: false };
           case 'APPROVE_ACTION': return { ok: true, approved: true };
-          case 'EXECUTION_CLAIM': return { ok: true, ...await executionLedger.claim(message.input || {}) };
+          case 'EXECUTION_CLAIM': {
+            if (claimImpl) return { ok: true, ...await claimImpl(message.input || {}) };
+            return { ok: true, ...await executionLedger.claim(message.input || {}) };
+          }
           case 'EXECUTION_GET': return { ok: true, record: await executionLedger.get(message.executionId) };
           case 'EXECUTION_COMPLETE': return { ok: true, record: await executionLedger.complete(message.executionId, message.result || {}) };
           case 'GET_EXEC_RESULT': {
@@ -242,7 +247,10 @@ async function createContentHarness({
   return {
     state: window.__turtlesTest.state,
     process: window.__turtlesTest.process,
-    assistant, pre, code, composer, submissions, execCalls, listeners, cardElements, executionLedger, storage,
+    noteScanFailure: window.__turtlesTest.noteScanFailure,
+    noteScanSuccess: window.__turtlesTest.noteScanSuccess,
+    scheduleScan: window.__turtlesTest.scheduleScan,
+    assistant, pre, code, composer, statusLine, submissions, execCalls, listeners, cardElements, executionLedger, storage,
     setStoredResult(key, result) { storedResults.set(key, result); },
     setMessageKey(key) { messageKey = key; },
     addAssistant,
@@ -581,4 +589,27 @@ test('identical command text issued twice as distinct authorized commands execut
   assert.notEqual(h.execCalls[0].idempotencyKey, h.execCalls[1].idempotencyKey);
   assert.notEqual(h.execCalls[0].executionId, h.execCalls[1].executionId);
   assert.equal(h.execCalls[0].command, h.execCalls[1].command);
+});
+
+test('scan failures back off instead of hot-looping, and invalidated context disables scanning', async () => {
+  const h = await createContentHarness({
+    claimImpl: async () => { throw new Error('Extension context invalidated.'); },
+  });
+  h.setCommand('echo hi');
+  await assert.rejects(() => h.process(), /Extension context invalidated/);
+  h.noteScanFailure(new Error('Extension context invalidated.'));
+  assert.equal(h.state.disabledReason, 'Extension connection was lost.');
+  assert.match(h.statusLine.textContent, /Extension connection was lost/);
+
+  const transient = await createContentHarness({
+    claimImpl: async () => { throw new Error('background unavailable'); },
+  });
+  transient.setCommand('echo hi');
+  await assert.rejects(() => transient.process(), /background unavailable/);
+  transient.noteScanFailure(new Error('background unavailable'));
+  assert.equal(transient.state.disabledReason, null);
+  assert.equal(transient.state.scanBackoffMs, 2000);
+  assert.match(transient.statusLine.textContent, /background unavailable/);
+  transient.noteScanFailure(new Error('background unavailable'));
+  assert.equal(transient.state.scanBackoffMs, 4000);
 });
