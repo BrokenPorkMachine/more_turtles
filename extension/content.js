@@ -495,11 +495,11 @@
           <button id="turtles-kill-btn" class="turtles-btn turtles-btn-danger">STOP / KILL</button>
         </div>
         <div class="turtles-manual-row">
-          <input id="turtles-cmd-input" type="text" placeholder='Paste command JSON' />
+          <input id="turtles-cmd-input" type="text" placeholder='{"cmd":"pwd"}' spellcheck="false" />
           <button id="turtles-run-json" class="turtles-btn">Run JSON</button>
         </div>
-        <div class="turtles-diag-line" id="turtles-diag-line">Scanning…</div>
-        <div class="turtles-status-line" id="turtles-status-line">Checking daemon...</div>
+        <div class="turtles-diag-line" id="turtles-diag-line" title="Diagnostics">Scanning…</div>
+        <div class="turtles-status-line" id="turtles-status-line" role="status" aria-live="polite">Checking daemon…</div>
       </div>
     `;
     document.body.appendChild(hud);
@@ -592,6 +592,7 @@
     const el = document.getElementById('turtles-status-line');
     if (!el) return;
     el.textContent = text;
+    el.title = text || '';
     el.classList.toggle('turtles-error', Boolean(isError));
   }
 

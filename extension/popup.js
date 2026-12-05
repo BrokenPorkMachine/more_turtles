@@ -85,14 +85,26 @@ async function refresh() {
 }
 
 $('save-btn').addEventListener('click', async () => {
-  await sendScopedBg('SAVE_SETTINGS', {
-    patch: {
-      token: input('token').value.trim(),
-      daemonUrl: input('url').value.trim() || 'http://127.0.0.1:47391',
-      mode: select('mode').value,
-    },
-  });
-  await refresh();
+  const btn = $('save-btn');
+  btn.disabled = true;
+  btn.textContent = 'Connecting…';
+  try {
+    await sendScopedBg('SAVE_SETTINGS', {
+      patch: {
+        token: input('token').value.trim(),
+        daemonUrl: input('url').value.trim() || 'http://127.0.0.1:47391',
+        mode: select('mode').value,
+      },
+    });
+    await refresh();
+  } catch (err) {
+    $('dot').classList.remove('ok');
+    $('status').classList.add('err');
+    $('status').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Connect';
+  }
 });
 
 select('mode').addEventListener('change', async () => {

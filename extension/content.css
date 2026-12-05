@@ -133,10 +133,25 @@
   cursor: pointer;
 }
 
+.turtles-mode-btn:hover {
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.12);
+}
+
 .turtles-mode-btn.active {
   background: #10b981;
   color: #022c22;
   font-weight: 700;
+}
+
+.turtles-mode-btn.active[data-mode="manual"] {
+  background: #f59e0b;
+  color: #451a03;
+}
+
+.turtles-mode-btn.active[data-mode="paused"] {
+  background: #475569;
+  color: #f8fafc;
 }
 
 .turtles-btn-row {
@@ -211,18 +226,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  opacity: 0.9;
 }
 
 .turtles-status-line {
   font-size: 11px;
   color: #94a3b8;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 1.4em;
 }
 
 .turtles-status-line.turtles-error {
   color: #fca5a5;
+}
+
+.turtles-icon-btn:focus-visible,
+.turtles-mode-btn:focus-visible,
+.turtles-btn:focus-visible,
+.turtles-manual-row input:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 2px;
+}
+
+.turtles-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 /* Inline execution card inside ChatGPT assistant turns */
@@ -318,4 +348,9 @@
   display: flex;
   gap: 8px;
   margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.turtles-card-actions .turtles-btn {
+  flex: 0 0 auto;
 }
