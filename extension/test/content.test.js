@@ -19,6 +19,7 @@ const SOURCE = fs.readFileSync(path.join(HERE, '..', 'content.js'), 'utf8')
  * @typedef {object} ContentHarnessOptions
  * @property {string} [conversation]
  * @property {boolean} [deliveryConfirmed]
+ * @property {boolean} [streaming]
  * @property {(request: {
  *   sessionId: string,
  *   turnId: string | null,
@@ -60,8 +61,10 @@ async function createContentHarness({
   deliveryConfirmed = true,
   storageValues = {},
   storedResultsMap = new Map(),
+  streaming: streamingInit = false,
 } = {}) {
   let conversationKey = conversation;
+  let streaming = streamingInit;
   const submissions = [];
   const execCalls = [];
   const listeners = [];
@@ -123,6 +126,7 @@ async function createContentHarness({
     querySelector: (selector) => selector === '#prompt-textarea' ? composer : null,
     querySelectorAll: (selector) => {
       if (selector === '[data-message-author-role="assistant"]') return [assistant, ...extraAssistants];
+      if (streaming && selector === '[data-testid="stop-button"]') return [element('button')];
       return [];
     },
     createElement(tagName) {
@@ -248,6 +252,7 @@ async function createContentHarness({
       assistant.textContent = code.textContent;
     },
     navigate(key) { conversationKey = key; },
+    setStreaming(value) { streaming = value; },
   };
 }
 
@@ -329,6 +334,44 @@ test('a pending result is not injected after conversation navigation', async () 
   });
   await pending;
   assert.equal(h.submissions.length, 0);
+});
+
+test('a turtle-cmd streaming in during the conversation-key settling window is not marked pre-seen', async () => {
+  const h = await createContentHarness();
+  h.navigate('two');              // SPA key change starts the 1200ms settling window
+  await h.process();              // scan during key change, no command rendered yet
+  assert.equal(h.execCalls.length, 0);
+  h.setCommand('printf turtle-e2e-ok');
+  h.setStreaming(true);           // model is streaming the command in
+  await h.process();              // scan inside settling window with command present
+  h.setStreaming(false);          // streaming ended; stop button cleared
+  h.state.conversationReadyAt = 0; // settling window elapsed
+  await h.process();
+  // The just-streamed command must not have been marked "already seen"; it runs.
+  assert.equal(h.execCalls.length, 1);
+  assert.equal(h.execCalls[0].command, 'printf turtle-e2e-ok');
+});
+
+test('a persisted watermark never silently drops a command that was never claimed', async () => {
+  const h = await createContentHarness();
+  h.state.eligibleWatermark = 5;   // monotonic persisted ordinal, beyond current message count
+  h.state.conversationReadyAt = 0; // not inside the settling window
+  h.setCommand('printf fresh-work');
+  await h.process();
+  // idx <= watermark must not strand a never-claimed command; EXECUTION_CLAIM is the real dedup.
+  assert.equal(h.execCalls.length, 1);
+  assert.equal(h.execCalls[0].command, 'printf fresh-work');
+});
+
+test('historical commands rendering during the settling window stay pre-seen (no auto-run)', async () => {
+  const h = await createContentHarness();
+  h.navigate('existing');         // navigate INTO an existing conversation
+  await h.process();              // key change; history not rendered yet
+  h.setCommand('printf SHOULD-NOT-AUTO-RUN');
+  await h.process();              // history renders inside settling window, not streaming
+  h.state.conversationReadyAt = 0;
+  await h.process();
+  assert.equal(h.execCalls.length, 0);
 });
 
 test('automatic result delivery preserves drafts and invalidates on SPA navigation', async () => {

@@ -397,7 +397,15 @@ export function createDaemonServer(config, executor = new TerminalExecutor(confi
         return;
       }
       const code = error.status || (error.message === 'Invalid JSON body' || error.message === 'JSON body must be an object' ? 400 : 500);
-      sendJson(res, code, { error: error.message }, origin);
+      const payload = { error: error.message };
+      if (code >= 500) {
+        payload.status = 'error';
+        payload.code = 'internal_error';
+      } else if (error.code) {
+        payload.status = error.code;
+        payload.code = error.code;
+      }
+      sendJson(res, code, payload, origin);
     }
   });
 

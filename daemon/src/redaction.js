@@ -180,7 +180,13 @@ function scanSecretAssignments(text, visit) {
     for (;;) {
       const match = ASSIGNMENT_START_RE.exec(text);
       if (!match) break;
-      if (!isSensitiveKey(match[2])) continue;
+      if (!isSensitiveKey(match[2])) {
+        // Guarantee forward progress even if a future edit to
+        // ASSIGNMENT_START_RE allows a zero-length match.
+        const matchEnd = match.index + match[0].length;
+        if (ASSIGNMENT_START_RE.lastIndex <= matchEnd) ASSIGNMENT_START_RE.lastIndex = matchEnd + (match[0].length ? 0 : 1);
+        continue;
+      }
 
       const valueStart = match.index + match[0].length;
       const value = parseAssignmentValue(text, valueStart, match[3]);

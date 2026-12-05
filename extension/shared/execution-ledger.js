@@ -183,16 +183,21 @@ export class ExecutionLedger {
       }
 
       const keyOwner = ledger.keyOwners[idempotencyKey];
-      if (keyOwner && keyOwner !== fingerprint) {
+      // Render-position fields (messageOrdinal/messageSignature/occurrence/
+      // blockIndex) must not turn an identical re-emitted command into a
+      // conflict. `keyOwners` stores `{ fingerprint, workHash }`; a reused
+      // key is only a conflict when the actual WORK differs (workHash).
+      const ownerWorkHash = keyOwner && typeof keyOwner === 'object' ? keyOwner.workHash : null;
+      if (keyOwner && ownerWorkHash !== null && ownerWorkHash !== workHash) {
         auditEvent(ledger, 'idempotency_conflict', { idempotencyKey, fingerprint });
-        return { status: 'conflict', record: null };
+        return { status: 'conflict', conflictKind: 'keyOwner', record: null };
       }
 
       const existing = ledger.records[fingerprint];
       if (existing) {
         if (existing.workHash !== workHash) {
           auditEvent(ledger, 'fingerprint_conflict', { fingerprint });
-          return { status: 'conflict', record: null };
+          return { status: 'conflict', conflictKind: 'workHash', record: null };
         }
         if (existing.status === 'uncertain') {
           return { status: 'uncertain', record: { ...existing } };
@@ -216,14 +221,14 @@ export class ExecutionLedger {
         updatedAt: now,
       };
       ledger.records[fingerprint] = record;
-      ledger.keyOwners[idempotencyKey] = fingerprint;
+      ledger.keyOwners[idempotencyKey] = { fingerprint, workHash };
       ledger.submissions.push(now);
       const keys = Object.keys(ledger.records);
       if (keys.length > MAX_LEDGER_RECORDS) {
         for (const stale of keys.slice(0, keys.length - MAX_LEDGER_RECORDS)) {
           const staleRecord = ledger.records[stale];
           if (staleRecord.status === 'completed' || staleRecord.status === 'conflict') {
-            if (ledger.keyOwners[staleRecord.idempotencyKey] === stale) delete ledger.keyOwners[staleRecord.idempotencyKey];
+            if (ledger.keyOwners[staleRecord.idempotencyKey]?.fingerprint === stale) delete ledger.keyOwners[staleRecord.idempotencyKey];
             delete ledger.records[stale];
           }
         }

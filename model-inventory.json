@@ -1,0 +1,1083 @@
+{
+  "generated_at": "2026-11-28",
+  "source": "opencode models",
+  "models": [
+    {
+      "id": "openai/chat-latest",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5-search-api",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.2",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.2-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.2-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.2-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.4",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.4-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.4-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.4-mini",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.4-mini-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.4-mini-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.4-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.5",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.5-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.5-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.5-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-cyber",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-luna",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-luna-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-luna-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-luna-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-sol",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-sol-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-sol-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-sol-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-terra",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-terra-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-terra-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-5.6-terra-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-astra",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-astra-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-astra-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-astra-healthcare",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-astra-healthcare-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-astra-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-astra-ultrafast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-cyber",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-luna",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-luna-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-luna-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-luna-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-sol",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-sol-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-sol-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6-sol-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-sol",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-sol-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-sol-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-sol-healthcare",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-sol-healthcare-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-sol-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-sol-ultrafast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-terra",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-terra-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-terra-flex",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.1-terra-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-astra",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-astra-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-astra-healthcare",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-astra-healthcare-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-astra-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-astra-ultrafast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-sol",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-sol-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-sol-healthcare",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-sol-healthcare-fast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-sol-pro",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-6.2-sol-ultrafast",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-audio-1.5",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-daybreak-blue-latest",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "openai/gpt-daybreak-red-latest",
+      "provider": "openai",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/beam-free",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/claude-haiku-5-5",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/deepseek-v4-pro",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/deepseek-v4.1-flash",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/gemini-4-argon",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/glm-5.3",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/glm-5.3-flash",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/gpt-5.6-luna",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/gpt-6-luna",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/grok-4.7",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/hungerg-free",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/hy3",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/hy4",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/hy4-flash-free",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/hy4-preview",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/iceman-contributor-free",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/kimi-k2.7-code",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/kimi-k3",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/kimi-k3.1-pro",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/longcat-2.5",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/mimo-v2.6-flash",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/mimo-v2.6-pro",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/minimax-m3",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/minimax-m3.1-flash",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/muse-spark-1.2-contributor",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/muse-spark-1.3-contributor",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/qwen3.7-plus",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/qwen3.8-flash",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/qwen3.8-max",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/qwen4-max",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode-go/step-5-preview",
+      "provider": "opencode-go",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/beam-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/big-pickle",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/claude-fable-5-2",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/deepseek-v4.1-flash-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/flint-40b-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-3.5-flash",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-3.5-flash-lite",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-3.6-flash",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-3.7-flash",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-3.8-flash",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-4-carbon",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-4-hydrogen",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gemini-4-neon",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/glm-5.3",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5-nano",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.1-codex-max",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.1-codex-mini",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.3-codex",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.3-codex-spark",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.4-mini",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.4-nano",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.6-luna",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-5.6-terra",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-6-luna",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-6.2-astra",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/gpt-6.2-sol",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/grok-4.7",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/hy4-flash-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/iceman-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/kimi-k2.7-code",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/kimi-k3.1-pro",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/mimo-v2.6-flash-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/minimax-m3",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/mistral-large-4",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/muse-ember-1.0",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/nemotron-3.5-lightning-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/nemotron-3.5-super-vl-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/qwen3.5-plus",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/qwen3.8-flash",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/qwen3.8-max",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/seaglass-alpha-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "opencode/tidepool-alpha-free",
+      "provider": "opencode",
+      "access_method": "opencode-cli/auth",
+      "availability": "advertised (registry)",
+      "verified": false
+    },
+    {
+      "id": "mlx:mlx-community/Llama-3.2-1B-Instruct-4bit",
+      "provider": "mlx",
+      "access_method": "mlx-lm (local)",
+      "path": "/Users/failbr34k/.cache/huggingface/hub/models--mlx-community--Llama-3.2-1B-Instruct-4bit",
+      "size_bytes": 402653184,
+      "availability": "cached (verified path)",
+      "verified": true
+    },
+    {
+      "id": "mlx:/Users/failbr34k/Library/Application Support/Kortexerciser/MLXModels/mlx-community--stable-code-3b-mlx",
+      "provider": "mlx",
+      "access_method": "mlx-lm (local)",
+      "path": "/Users/failbr34k/Library/Application Support/Kortexerciser/MLXModels/mlx-community--stable-code-3b-mlx",
+      "size_bytes": 5583457484.8,
+      "availability": "cached (verified path)",
+      "verified": true
+    },
+    {
+      "id": "gguf:/Users/failbr34k/.cache/huggingface/hub/.../Qwen3.8-27B-Uncensored-v3-Q4_K_M.gguf",
+      "provider": "llama.cpp",
+      "access_method": "llama-cli/llama-server (local)",
+      "path": "/Users/failbr34k/.cache/huggingface/hub/models--InterpreticAI--Qwen3.8-27B-Uncensored-v3-GGUF/snapshots/5d85c518b5125aec72364dacf671e229ec2e947e/Qwen3.8-27B-Uncensored-v3-Q4_K_M.gguf",
+      "size_bytes": 16106127360,
+      "availability": "cached (verified path; not loaded due to 8GB RAM)",
+      "verified": true
+    },
+    {
+      "id": "inferall:auto",
+      "provider": "inferall",
+      "access_method": "loopback HTTP (127.0.0.1:18089)",
+      "availability": "not running (verified connection refused/empty)",
+      "verified": false
+    },
+    {
+      "id": "ollama:* (none installed)",
+      "provider": "ollama",
+      "access_method": "Ollama HTTP API / native manifest",
+      "availability": "server running, 0 models (verified)",
+      "verified": true
+    }
+  ]
+}

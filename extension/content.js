@@ -4,7 +4,7 @@
     __turtlesContentBuild?: string,
   } } */ (window);
   if (contentWindow.__turtlesContentInitialized) return;
-  const CONTENT_BUILD = '2026-11-28.4';
+  const CONTENT_BUILD = '2026-11-28.5';
 
   const protocol = await import(chrome.runtime.getURL('shared/protocol.js'));
   const adapters = await import(chrome.runtime.getURL('shared/adapters.js'));
@@ -47,6 +47,8 @@
     cardsByRunId: new Map(),
     cardsByKey: new Map(),
     scanTimer: null,
+    scanBackoffMs: 0,
+    disabledReason: null,
     currentTurnId: null,
     conversationKey: adapters.getConversationKey(adapter, document),
     eligibleWatermark: -1,
@@ -243,6 +245,12 @@
       `mode: ${state.settings.mode}`,
       `dispatched: ${state.queue.claimCount}`,
       `dupes blocked: ${state.queue.duplicateClaims}`,
+      `seen: ${state.processedKeys.size}`,
+      `watermark: ${state.eligibleWatermark}`,
+      `ready: ${Date.now() < state.conversationReadyAt ? 'yes' : 'no'}`,
+      `busy: ${state.busy ? 'yes' : 'no'}`,
+      `conflicts: ${state.conflictCount || 0}`,
+      `conflictKind: ${state.lastConflictKind || '-'}`,
     ].join(' · ');
   }
 
@@ -256,6 +264,7 @@
     state.conversationKey = nextKey;
     state.conversationReadyAt = Date.now() + 1200;
     state.deliveryGeneration += 1;
+    state.scanBackoffMs = 0;
     // Never carry queued commands or composer deliveries across an SPA
     // conversation navigation. Existing daemon work is allowed to finish, but
     // its result can no longer be injected into the newly opened conversation.
@@ -535,9 +544,14 @@
         setStatusLine('No assistant message found on this page.', true);
         return;
       }
+      state.scanBackoffMs = 0;
       clearSeenKeysFor(msgs);
       renderDiagnostics();
-      await processLatestAssistantMessage();
+      try {
+        await processLatestAssistantMessage();
+      } catch (err) {
+        noteScanFailure(err);
+      }
     });
 
     hud.querySelector('#turtles-run-json').addEventListener('click', async () => {
@@ -1024,6 +1038,11 @@
   }
 
   async function reportIdempotencyConflict(cardState) {
+    // A conflict notice is a terminal receipt: emit it at most once per card so
+    // repeated scans / re-renders cannot replay it indefinitely.
+    if (cardState.conflictReported) return;
+    cardState.conflictReported = true;
+    state.conflictCount = (state.conflictCount || 0) + 1;
     cardState.correlation = commandCorrelation({
       ...cardState.cmdObj,
       turnId: cardState.cmdObj.turnId || state.currentTurnId,
@@ -1043,16 +1062,20 @@
       className: 'turtles-btn-secondary',
       onClick: () => deliverCardReply(cardState, false),
     }]);
-    if (state.settings.mode !== 'paused') await deliverCardReply(cardState, true);
+    // `idempotency_conflict` is a terminal, local receipt. Do NOT auto-submit
+    // it back into the chat: an agent re-reading it would re-emit the same
+    // `turtle-cmd`, re-conflict, and replay forever. The card stays done; the
+    // user can manually Re-send if desired.
   }
 
   let streamRetryTimer = null;
   function scheduleStreamRetry() {
+    if (state.disabledReason) return;
     if (streamRetryTimer) return;
     streamRetryTimer = setTimeout(() => {
       streamRetryTimer = null;
-      processLatestAssistantMessage().catch(() => {
-        // A later scan can retry after the streaming UI settles.
+      processLatestAssistantMessage().catch((err) => {
+        noteScanFailure(err);
       });
     }, 600);
   }
@@ -1064,6 +1087,7 @@
   }
 
   async function processLatestAssistantMessage() {
+    if (state.disabledReason) return;
     if (state.scanInFlight) {
       state.scanQueued = true;
       return;
@@ -1073,7 +1097,8 @@
       do {
         state.scanQueued = false;
         await scanAssistantMessagesOnce();
-      } while (state.scanQueued && !state.busy);
+      } while (state.scanQueued && !state.busy && !state.disabledReason);
+      noteScanSuccess();
     } finally {
       state.scanInFlight = false;
     }
@@ -1083,8 +1108,11 @@
     refreshConversationIdentity();
     if (Date.now() < state.conversationReadyAt) {
       // SPA navigation can replace the URL before historical messages finish
-      // rendering. Keep marking them seen throughout the settling window.
-      markExistingCommandsSeen();
+      // rendering. Keep marking historical messages seen throughout the
+      // settling window, but never mark a message that is still streaming:
+      // a `turtle-cmd` rendering now is a new command, not pre-existing
+      // history, and must stay eligible to execute.
+      if (!isStreamingActive()) markExistingCommandsSeen();
       scheduleScan();
       return;
     }
@@ -1128,6 +1156,16 @@
           ? cmd.seq
           : (Number(state.seqByTurn.get(turnId)) || 0) + 1;
         let claim;
+        const claimInput = {
+          fingerprint: identity.fingerprint,
+          idempotencyKey: identity.explicitKey || identity.fingerprint,
+          workHash: commandHash(JSON.stringify([cmd.cmd, cmd.cwd || null, cmd.reason || ''])),
+          turnId,
+          seq,
+          sessionId: state.sessionId,
+          conversationKey: state.conversationKey,
+          messageOrdinal: idx,
+        };
         if (idx <= state.eligibleWatermark) {
           // A result injection must never make an earlier assistant message
           // newly eligible. Only a previously claimed identity may be
@@ -1136,28 +1174,19 @@
             type: 'EXECUTION_GET',
             executionId: identity.fingerprint,
           }).then((response) => response?.record || null).catch(() => null);
-          if (!record) {
-            markProcessed(key);
-            continue;
+          if (record) {
+            claim = {
+              status: record.status === 'uncertain' ? 'uncertain' : 'duplicate',
+              record,
+            };
+          } else {
+            // Watermark is monotonic and counts rendered positions; it must
+            // never silently drop a command that was never actually claimed.
+            // The durable EXECUTION_CLAIM ledger is the real dedup arbiter.
+            claim = await sendBg({ type: 'EXECUTION_CLAIM', input: claimInput });
           }
-          claim = {
-            status: record.status === 'uncertain' ? 'uncertain' : 'duplicate',
-            record,
-          };
         } else {
-          claim = await sendBg({
-            type: 'EXECUTION_CLAIM',
-            input: {
-              fingerprint: identity.fingerprint,
-              idempotencyKey: identity.explicitKey || identity.fingerprint,
-              workHash: commandHash(JSON.stringify([cmd.cmd, cmd.cwd || null, cmd.reason || ''])),
-              turnId,
-              seq,
-              sessionId: state.sessionId,
-              conversationKey: state.conversationKey,
-              messageOrdinal: idx,
-            },
-          });
+          claim = await sendBg({ type: 'EXECUTION_CLAIM', input: claimInput });
         }
         if (claim.status === 'emergency_stop') {
           markProcessed(key);
@@ -1170,6 +1199,7 @@
           return;
         }
         if (claim.status === 'conflict') {
+          state.lastConflictKind = claim.conflictKind || null;
           targetCmd = { ...cmd, turnId, seq, idempotencyKey: identity.explicitKey || identity.fingerprint };
           uniqueKey = key;
           conflictClaim = true;
@@ -1353,14 +1383,51 @@
     await executeCard(cardState, { confirmed: null, autoSubmitResult: true });
   }
 
+  let observer = null;
+
+  function isExtensionContextInvalidated(err) {
+    const msg = String(err?.message || err || '');
+    return msg.includes('Extension context invalidated')
+      || msg.includes('Receiving end does not exist')
+      || msg.includes('The message port closed before a response was received');
+  }
+
+  function disableScanning(reason) {
+    state.disabledReason = String(reason || 'Extension context unavailable.');
+    if (state.scanTimer) {
+      clearTimeout(state.scanTimer);
+      state.scanTimer = null;
+    }
+    cancelStreamRetry();
+    observer?.disconnect?.();
+    setStatusLine(`${state.disabledReason} Refresh the page after reloading the extension.`, true);
+  }
+
+  function noteScanFailure(err) {
+    const message = err?.message || String(err);
+    if (isExtensionContextInvalidated(err)) {
+      disableScanning('Extension connection was lost.');
+      return;
+    }
+    state.scanBackoffMs = Math.min(Math.max(2000, (state.scanBackoffMs || 0) * 2 || 2000), 30000);
+    setStatusLine(message, true);
+    scheduleScan(state.scanBackoffMs);
+  }
+
+  function noteScanSuccess() {
+    state.scanBackoffMs = 0;
+  }
+
   function scheduleScan(delayMs = 750) {
+    if (state.disabledReason) return;
     if (state.scanTimer) clearTimeout(state.scanTimer);
+    const delay = Math.max(delayMs, state.scanBackoffMs || 0);
     state.scanTimer = setTimeout(() => {
       state.scanTimer = null;
       processLatestAssistantMessage().catch((err) => {
-        setStatusLine(err.message, true);
+        noteScanFailure(err);
       });
-    }, delayMs);
+    }, delay);
   }
 
   // Only mark initialised once the message listener exists. If boot fails
@@ -1371,6 +1438,7 @@
     if (message?.type === 'SESSION_RESET') {
       if (message.sessionId && message.sessionId !== state.sessionId) return;
       state.deliveryGeneration += 1;
+      state.scanBackoffMs = 0;
       state.queue.clear();
       state.processedKeys.clear();
       state.currentTurnId = null;
@@ -1399,6 +1467,9 @@
       if (message.sessionId && state.sessionId && message.sessionId !== state.sessionId) return;
       state.wsConnected = Boolean(message.connected);
       if (state.wsConnected) {
+        // A fresh connection is a good moment to retry, but don't clear a
+        // larger backoff completely or a flaky background can hot-loop.
+        if (state.scanBackoffMs > 2000) state.scanBackoffMs = 2000;
         for (const cardState of state.cardsByKey.values()) {
           if (!cardState.done) {
             recoverCardResult(cardState).catch(() => {
@@ -1406,6 +1477,7 @@
             });
           }
         }
+        scheduleScan(200);
       }
       renderHud();
       return;
@@ -1500,7 +1572,7 @@
   createHud();
   await refreshStatus();
 
-  const observer = new MutationObserver((mutations) => {
+  observer = new MutationObserver((mutations) => {
     // Avoid feedback loops: our own HUD/card updates should not trigger scans.
     const relevant = mutations.some((m) => {
       const nodes = [m.target, ...(m.addedNodes || []), ...(m.removedNodes || [])];
