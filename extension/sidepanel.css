@@ -197,6 +197,8 @@ textarea {
   font-size: 11px;
   color: #94a3b8;
   min-height: 14px;
+  line-height: 1.4;
+  word-break: break-word;
 }
 
 .status-msg.err {

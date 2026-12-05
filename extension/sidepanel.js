@@ -319,6 +319,9 @@ button('connect-native-btn').addEventListener('click', async () => {
 });
 
 $('save-conn-btn').addEventListener('click', async () => {
+  const btn = button('save-conn-btn');
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
   try {
     await sendScopedBg('SAVE_SETTINGS', {
       patch: {
@@ -329,11 +332,22 @@ $('save-conn-btn').addEventListener('click', async () => {
     await refreshAll();
   } catch (err) {
     setConnMessage(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save & Connect';
   }
 });
 
-$('refresh-btn').addEventListener('click', () => {
-  refreshAll();
+$('refresh-btn').addEventListener('click', async () => {
+  const btn = button('refresh-btn');
+  btn.disabled = true;
+  btn.textContent = 'Refreshing…';
+  try {
+    await refreshAll();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Refresh';
+  }
 });
 
 select('mode-select').addEventListener('change', async () => {
@@ -347,16 +361,24 @@ input('max-turns').addEventListener('change', async () => {
 });
 
 $('kill-btn').addEventListener('click', async () => {
+  const btn = button('kill-btn');
+  btn.disabled = true;
   try {
     const res = await sendScopedBg('KILL_SESSION', { pauseLoop: true });
     select('mode-select').value = 'paused';
     appendLog(`\n[KILL SWITCH] ${res.result?.killed ? 'Active process terminated' : 'Loop paused'}\n`);
+    setConnMessage(res.result?.killed ? 'Active process terminated; loop paused.' : 'Loop paused.');
   } catch (err) {
     setConnMessage(err.message, true);
+  } finally {
+    btn.disabled = false;
   }
 });
 
 $('reset-session-btn').addEventListener('click', async () => {
+  const btn = button('reset-session-btn');
+  btn.disabled = true;
+  btn.textContent = 'Resetting…';
   try {
     const target = await resolveLaunchTarget();
     const res = await sendBg({ type: 'RESET_SESSION', sessionId: target.sessionId, target });
@@ -364,8 +386,12 @@ $('reset-session-btn').addEventListener('click', async () => {
     manualTurnId = null;
     manualSeq = 0;
     appendLog(`\n[SESSION RESET] cwd=${res.result.cwd}\n`);
+    setConnMessage(`Session reset (${res.result.cwd}).`);
   } catch (err) {
     setConnMessage(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Reset Session';
   }
 });
 
@@ -375,7 +401,9 @@ button('launch-task-btn').addEventListener('click', async () => {
     setConnMessage('Enter a task description first.', true);
     return;
   }
-  button('launch-task-btn').disabled = true;
+  const btn = button('launch-task-btn');
+  btn.disabled = true;
+  btn.textContent = 'Launching…';
   try {
     // Resolve once, then pin every operation to this exact tab/session. A tab
     // switch between calls aborts instead of resetting or injecting elsewhere.
@@ -403,7 +431,8 @@ button('launch-task-btn').addEventListener('click', async () => {
   } catch (err) {
     setConnMessage(err.message, true);
   } finally {
-    button('launch-task-btn').disabled = false;
+    btn.disabled = false;
+    btn.textContent = 'Start Agent on ChatGPT';
   }
 });
 
@@ -428,6 +457,9 @@ $('manual-cmd-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const cmd = input('manual-cmd-input').value.trim();
   if (!cmd) return;
+  const form = /** @type {HTMLFormElement} */ ($('manual-cmd-form'));
+  const submitBtn = /** @type {HTMLButtonElement | null} */ (form.querySelector('button[type="submit"]'));
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Running…'; }
   input('manual-cmd-input').value = '';
   manualTurnId ||= makeId('manual-turn');
   manualSeq += 1;
@@ -453,6 +485,9 @@ $('manual-cmd-form').addEventListener('submit', async (e) => {
     }
   } catch (err) {
     appendLog(`\n[ERROR] ${err.message}\n`);
+    setConnMessage(err.message, true);
+  } finally {
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Run'; }
   }
 });
 
