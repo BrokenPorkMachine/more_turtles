@@ -359,6 +359,8 @@ Tools: `exec`, `status`, `kill`, `reset`, `history`, `audit`, `checkpoints`, `ro
 
 `extension/shared/adapters.js` provides DOM adapters for **ChatGPT**, **Claude** and **Gemini** (message detection, composer writing and submit-button selection), plus HTTP adapters for **Ollama** and **LM Studio**.
 
+The proposed [Turtles Adaptive Compatibility Protocol](./ADAPTIVE_COMPATIBILITY_PROTOCOL.md) describes local-first UI drift detection, bounded adapter repair, optional token-limited model proposals, candidate validation, canary, and rollback. It is a design proposal only; the adaptive repair engine and remote API hook are not implemented yet.
+
 ChatGPT changed its DOM: many replies no longer carry `data-message-author-role="assistant"`. The adapter also recognises `[data-conversation-role="assistant"]`, `[data-markdown-text-style="assistant-message"]`, `li[data-message-role="assistant"]`, assistant search-unit keys and screen-reader turn labels, climbing to the turn container via `[data-chatgpt-search-unit-key]` / `[data-chatgpt-selection-message-id]` / `article`. Current CodeMirror 6 code blocks are reconstructed from `.cm-content[data-language]` and `.cm-line` nodes, while older `<pre><code>` blocks remain supported. Composer writing supports role-textbox editors and dispatches composed input events; sending recognises current submit buttons as well as legacy test IDs and falls back to one native form submission for ProseMirror composers. Streaming is detected with `[data-is-streaming="true"]`, `[aria-busy="true"]` and the stream-active CSS class, in addition to the stop button. If a future ChatGPT change breaks these, the HUD's `messages: 0` counter identifies the selector stage immediately.
 
 ```js
