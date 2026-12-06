@@ -502,3 +502,4 @@ Override any value at startup with CLI flags, or set `TURTLES_CONFIG_PATH` env v
 - Output is capped at `maxOutputBytes` with head+tail truncation to prevent memory exhaustion.
 - POSIX process groups are killed via `SIGTERM` → `SIGKILL`; Windows uses `taskkill /T /F` for tree termination. Daemon/native-host/MCP shutdown terminates every session, not only `default`.
 - Non-login command shells receive deterministic known toolchain PATH entries. Shell startup files (`BASH_ENV`, `ENV`, `ZDOTDIR`, zsh/fish configs) are not sourced.
+# more_turtles
